@@ -467,6 +467,17 @@ def admin_unblock_slot(block_id):
     conn.close()
     return redirect(url_for("admin_dashboard"))
 
+@app.route("/debug-paths")
+def debug_paths():
+    base_dir = os.path.dirname(os.path.abspath(__file__))
+    tpl_dir = os.path.join(base_dir, "templates")
+    return jsonify({
+        "base_dir": base_dir,
+        "exists_templates_dir": os.path.isdir(tpl_dir),
+        "templates_files": os.listdir(tpl_dir) if os.path.isdir(tpl_dir) else [],
+        "root_files": os.listdir(base_dir),
+    })
+
 
 try:
     init_db()
