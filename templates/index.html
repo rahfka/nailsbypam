@@ -145,6 +145,45 @@
       flex-shrink: 0;
     }
 
+    .cat-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+
+    @media (max-width: 560px) {
+      .cat-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .cat-btn {
+      padding: 12px 14px;
+      border-radius: var(--radius-md);
+      border: 1px solid #dccac0;
+      background: var(--bg-card);
+      color: var(--ink);
+      font-family: inherit;
+      font-size: 0.9rem;
+      font-weight: 600;
+      text-align: left;
+      cursor: pointer;
+      transition: all 0.18s ease;
+    }
+
+    .cat-btn:hover {
+      border-color: var(--accent);
+      background: var(--accent-soft);
+    }
+
+    .cat-btn.active {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #ffffff;
+      box-shadow: 0 6px 16px rgba(184, 131, 99, 0.28);
+    }
+
     label {
       display: block;
       font-size: 0.85rem;
@@ -174,6 +213,11 @@
       outline: none;
       border-color: var(--accent);
       box-shadow: 0 0 0 3px rgba(184, 131, 99, 0.18);
+    }
+
+    .sub-wrap {
+      margin-top: 12px;
+      display: none;
     }
 
     .meta-card {
@@ -347,7 +391,7 @@
         <span class="pill">Onglerie</span>
         <span class="pill">Épilation</span>
         <span class="pill">Extensions de cils</span>
-        <span class="pill">Blanchiment dentaire</span>
+        <span class="pill">Blanchiment dentaire américain</span>
       </div>
     </div>
 
@@ -355,21 +399,30 @@
       <div class="step-block">
         <div class="step-title">
           <span class="step-num">1</span>
-          <span>Choisir votre prestation</span>
+          <span>Choisir la catégorie puis la prestation</span>
         </div>
-        <label for="service">Prestation souhaitée</label>
-        <select id="service">
-          <option value="">-- Sélectionner un soin --</option>
-          {% for cat in categories %}
-            <optgroup label="{{ cat }}">
-              {% for s in services if s.category == cat %}
-                <option value="{{ s.id }}" data-price="{{ s.price }}" data-duration="{{ s.duration }}">
-                  {{ s.name }} — {{ s.price }}€ ({{ s.duration }} min)
-                </option>
-              {% endfor %}
-            </optgroup>
-          {% endfor %}
-        </select>
+
+        <label>Catégorie</label>
+        <div class="cat-grid" id="category-grid">
+          <button type="button" class="cat-btn" data-cat="Onglerie">Onglerie</button>
+          <button type="button" class="cat-btn" data-cat="Épilation">Épilation</button>
+          <button type="button" class="cat-btn" data-cat="Cils">Extensions de cils</button>
+          <button type="button" class="cat-btn" data-cat="Blanchiment">Blanchiment dentaire américain</button>
+        </div>
+
+        <div id="subcategory-wrap" class="sub-wrap">
+          <label for="subcategory" id="subcategory-label">Sous-catégorie</label>
+          <select id="subcategory">
+            <option value="">-- Choisir une sous-catégorie --</option>
+          </select>
+        </div>
+
+        <div id="service-wrap" class="sub-wrap">
+          <label for="service">Prestation souhaitée</label>
+          <select id="service">
+            <option value="">-- Choisir une prestation --</option>
+          </select>
+        </div>
 
         <div id="service-meta" class="meta-card">
           <span id="meta-price" class="meta-price"></span>
@@ -424,6 +477,81 @@
   </div>
 
   <script>
+    const ALL_SERVICES = [
+      {% for s in services %}
+      {
+        id: {{ s.id | tojson }},
+        category: {{ s.category | tojson }},
+        name: {{ s.name | tojson }},
+        price: {{ s.price }},
+        duration: {{ s.duration }}
+      }{% if not loop.last %},{% endif %}
+      {% endfor %}
+    ];
+
+    const SUBCATEGORIES_BY_CAT = {
+      "Onglerie": {
+        label: "Type de soin onglerie",
+        items: [
+          {
+            key: "gel",
+            title: "Gel & rallongement",
+            match: (s) => ["ong_pose_gel_ext", "ong_pose_gel", "ong_remplissage_gel"].includes(s.id)
+          },
+          {
+            key: "semi_retouche",
+            title: "Semi-permanent, dépose & retouche",
+            match: (s) => ["ong_semi_perm", "ong_depose", "ong_oncle_casse"].includes(s.id)
+          }
+        ]
+      },
+      "Épilation": {
+        label: "Zone d'épilation",
+        items: [
+          {
+            key: "visage_bras_aisselles",
+            title: "Visage, aisselles & bras",
+            match: (s) => ["ep_sourcils", "ep_levres", "ep_aisselles", "ep_demi_bras"].includes(s.id)
+          },
+          {
+            key: "maillot_jambes",
+            title: "Maillot & jambes",
+            match: (s) => ["ep_maillot_semi", "ep_maillot_int", "ep_jambes_ent", "ep_demi_jambes"].includes(s.id)
+          }
+        ]
+      },
+      "Cils": {
+        label: "Type de pose ou dépose",
+        items: [
+          {
+            key: "poses_cils",
+            title: "Poses extensions (Cil à cil, Volume)",
+            match: (s) => ["cils_cil_a_cil", "cils_vol_mixte", "cils_vol_russe"].includes(s.id)
+          },
+          {
+            key: "depose_cils",
+            title: "Dépose extensions",
+            match: (s) => ["cils_depose"].includes(s.id)
+          }
+        ]
+      },
+      "Blanchiment": {
+        label: "Formule blanchiment dentaire américain",
+        items: [
+          {
+            key: "blanchiment_soins",
+            title: "Séance complète & retouche",
+            match: (s) => ["blanch_am", "blanch_retouche"].includes(s.id)
+          }
+        ]
+      }
+    };
+
+    const catButtons = document.querySelectorAll(".cat-btn");
+    const subWrapEl = document.getElementById("subcategory-wrap");
+    const subLabelEl = document.getElementById("subcategory-label");
+    const subSelectEl = document.getElementById("subcategory");
+    const serviceWrapEl = document.getElementById("service-wrap");
     const serviceEl = document.getElementById("service");
     const dateEl = document.getElementById("date");
     const slotsEl = document.getElementById("slots");
@@ -431,11 +559,81 @@
     const metaPriceEl = document.getElementById("meta-price");
     const metaDurationEl = document.getElementById("meta-duration");
     const feedbackEl = document.getElementById("feedback");
+
+    let selectedCategory = "";
     let selectedSlot = "";
 
     const today = new Date().toISOString().split("T")[0];
     dateEl.min = today;
     dateEl.value = today;
+
+    function resetFromService() {
+      selectedSlot = "";
+      serviceEl.value = "";
+      metaEl.style.display = "none";
+      slotsEl.innerHTML = '<div class="slots-empty">Sélectionnez d\'abord une prestation et une date.</div>';
+    }
+
+    function populateServices(cat, subKey) {
+      resetFromService();
+      const catConfig = SUBCATEGORIES_BY_CAT[cat];
+      if (!catConfig || !subKey) {
+        serviceWrapEl.style.display = "none";
+        serviceEl.innerHTML = '<option value="">-- Choisir une prestation --</option>';
+        return;
+      }
+
+      const subObj = catConfig.items.find(i => i.key === subKey);
+      const filtered = ALL_SERVICES.filter(s => s.category === cat && (!subObj || subObj.match(s)));
+
+      serviceEl.innerHTML = '<option value="">-- Choisir une prestation --</option>';
+      filtered.forEach(s => {
+        const opt = document.createElement("option");
+        opt.value = s.id;
+        opt.dataset.price = s.price;
+        opt.dataset.duration = s.duration;
+        opt.textContent = `${s.name} — ${s.price} € (${s.duration} min)`;
+        serviceEl.appendChild(opt);
+      });
+
+      serviceWrapEl.style.display = "block";
+      if (filtered.length === 1) {
+        serviceEl.value = filtered[0].id;
+        loadSlots();
+      }
+    }
+
+    catButtons.forEach(btn => {
+      btn.addEventListener("click", () => {
+        catButtons.forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        selectedCategory = btn.dataset.cat;
+
+        const config = SUBCATEGORIES_BY_CAT[selectedCategory];
+        subLabelEl.textContent = config.label;
+        subSelectEl.innerHTML = '<option value="">-- Choisir une sous-catégorie --</option>';
+
+        config.items.forEach(item => {
+          const opt = document.createElement("option");
+          opt.value = item.key;
+          opt.textContent = item.title;
+          subSelectEl.appendChild(opt);
+        });
+
+        subWrapEl.style.display = "block";
+        serviceWrapEl.style.display = "none";
+        resetFromService();
+
+        if (config.items.length === 1) {
+          subSelectEl.value = config.items[0].key;
+          populateServices(selectedCategory, config.items[0].key);
+        }
+      });
+    });
+
+    subSelectEl.addEventListener("change", () => {
+      populateServices(selectedCategory, subSelectEl.value);
+    });
 
     function updateMeta() {
       const opt = serviceEl.options[serviceEl.selectedIndex];
@@ -466,16 +664,16 @@
         return;
       }
       data.slots.forEach(s => {
-        const btn = document.createElement("button");
-        btn.type = "button";
-        btn.className = "slot-btn";
-        btn.textContent = `${s.start} - ${s.end}`;
-        btn.onclick = () => {
-          document.querySelectorAll(".slot-btn").forEach(b => b.classList.remove("active"));
-          btn.classList.add("active");
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "slot-btn";
+        b.textContent = `${s.start} - ${s.end}`;
+        b.onclick = () => {
+          document.querySelectorAll(".slot-btn").forEach(x => x.classList.remove("active"));
+          b.classList.add("active");
           selectedSlot = s.start;
         };
-        slotsEl.appendChild(btn);
+        slotsEl.appendChild(b);
       });
     }
 
