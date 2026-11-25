@@ -1,0 +1,20 @@
+{
+  "name": "Nailsbypam — Réservation",
+  "short_name": "Nailsbypam",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f9f4f0",
+  "theme_color": "#b88363",
+  "icons": [
+    {
+      "src": "URL_DE_TON_LOGO_WORDPRESS",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "URL_DE_TON_LOGO_WORDPRESS",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}
