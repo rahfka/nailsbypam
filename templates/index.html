@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Prendre rendez-vous — Nailsbypam</title>
   <link rel="manifest" href="/static/manifest.json">
-  <link rel="apple-touch-icon" href="https://https://www.nailsbypam.fr/wp-content/uploads/2026/10/Logo-du-site-plus-visible-1.png">
+  <link rel="apple-touch-icon" href="https://nailsbypam.fr/wp-content/uploads/logo.png">
   <meta name="theme-color" content="#b88363">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -566,7 +566,32 @@
     let selectedCategory = "";
     let selectedSlot = "";
 
-    const today = new Date().toISOString().split("T")[0];
+    function getLocalTodayStr() {
+      const now = new Date();
+      const y = now.getFullYear();
+      const m = String(now.getMonth() + 1).padStart(2, "0");
+      const d = String(now.getDate()).padStart(2, "0");
+      return `${y}-${m}-${d}`;
+    }
+
+    function isSlotInPast(dateStr, startTimeStr) {
+      const todayStr = getLocalTodayStr();
+      if (dateStr < todayStr) return true;
+      if (dateStr > todayStr) return false;
+
+      const parts = (startTimeStr || "").split(":");
+      if (parts.length < 2) return false;
+      const slotH = parseInt(parts[0], 10);
+      const slotM = parseInt(parts[1], 10);
+      if (Number.isNaN(slotH) || Number.isNaN(slotM)) return false;
+
+      const now = new Date();
+      const nowMinutes = now.getHours() * 60 + now.getMinutes();
+      const slotMinutes = slotH * 60 + slotM;
+      return slotMinutes <= nowMinutes;
+    }
+
+    const today = getLocalTodayStr();
     dateEl.min = today;
     dateEl.value = today;
 
@@ -651,22 +676,41 @@
 
     async function loadSlots() {
       selectedSlot = "";
+      feedbackEl.className = "msg";
+
+      const minAllowedDate = getLocalTodayStr();
+      dateEl.min = minAllowedDate;
+      if (dateEl.value && dateEl.value < minAllowedDate) {
+        dateEl.value = minAllowedDate;
+      }
+
       const sid = serviceEl.value;
       const d = dateEl.value;
       updateMeta();
+
       if (!sid || !d) {
         slotsEl.innerHTML = '<div class="slots-empty">Sélectionnez d\'abord une prestation et une date.</div>';
         return;
       }
+
+      if (d < minAllowedDate) {
+        slotsEl.innerHTML = '<div class="slots-empty">Vous ne pouvez pas sélectionner une date déjà passée.</div>';
+        return;
+      }
+
       slotsEl.innerHTML = '<div class="slots-empty">Recherche des créneaux disponibles...</div>';
       const res = await fetch(`/api/slots?service_id=${encodeURIComponent(sid)}&date=${encodeURIComponent(d)}`);
       const data = await res.json();
+      const rawSlots = Array.isArray(data.slots) ? data.slots : [];
+      const availableSlots = rawSlots.filter(s => !isSlotInPast(d, s.start));
+
       slotsEl.innerHTML = "";
-      if (!data.slots || data.slots.length === 0) {
+      if (availableSlots.length === 0) {
         slotsEl.innerHTML = '<div class="slots-empty">Aucun créneau disponible sur cette date.</div>';
         return;
       }
-      data.slots.forEach(s => {
+
+      availableSlots.forEach(s => {
         const b = document.createElement("button");
         b.type = "button";
         b.className = "slot-btn";
@@ -685,6 +729,21 @@
 
     document.getElementById("submit-btn").addEventListener("click", async () => {
       feedbackEl.className = "msg";
+
+      const minAllowedDate = getLocalTodayStr();
+      if (!dateEl.value || dateEl.value < minAllowedDate) {
+        feedbackEl.className = "msg err";
+        feedbackEl.textContent = "Veuillez choisir une date d'aujourd'hui ou à venir.";
+        return;
+      }
+
+      if (!selectedSlot || isSlotInPast(dateEl.value, selectedSlot)) {
+        feedbackEl.className = "msg err";
+        feedbackEl.textContent = "Ce créneau horaire n'est plus disponible. Veuillez en choisir un autre.";
+        loadSlots();
+        return;
+      }
+
       const payload = {
         service_id: serviceEl.value,
         appt_date: dateEl.value,
