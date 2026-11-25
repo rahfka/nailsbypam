@@ -7,12 +7,12 @@
   "theme_color": "#b88363",
   "icons": [
     {
-      "src": "https://www.nailsbypam.fr",
+      "src": "https://www.nailsbypam.fr/wp-content/uploads/2026/10/Logo-du-site-plus-visible-1.png",
       "sizes": "192x192",
       "type": "image/png"
     },
     {
-      "src": "URL_DE_TON_LOGO_WORDPRESS",
+      "src": "https://www.nailsbypam.fr/wp-content/uploads/2026/10/Logo-du-site-plus-visible-1.png",
       "sizes": "512x512",
       "type": "image/png"
     }
