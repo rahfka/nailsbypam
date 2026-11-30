@@ -42,9 +42,9 @@ SERVICES = [
     {"id": "ong_depose", "category": "Onglerie", "name": "Dépose", "price": 15, "duration": 20},
     {"id": "ong_oncle_casse", "category": "Onglerie", "name": "Ongle cassé", "price": 2, "duration": 15},
     # Cils
-    {"id": "cils_cil_a_cil", "category": "Cils", "name": "Cils à cils", "price": 50, "duration": 90},
-    {"id": "cils_vol_mixte", "category": "Cils", "name": "Volume mixte", "price": 60, "duration": 105},
-    {"id": "cils_vol_russe", "category": "Cils", "name": "Volume russe", "price": 70, "duration": 120},
+    {"id": "cils_cil_a_cil", "category": "Cils", "name": "Cils à cils", "price": 50, "duration": 60},
+    {"id": "cils_vol_mixte", "category": "Cils", "name": "Pose mixte", "price": 60, "duration": 60},
+    {"id": "cils_vol_russe", "category": "Cils", "name": "Volume russe", "price": 70, "duration": 90},
     {"id": "cils_depose", "category": "Cils", "name": "Dépose extensions", "price": 20, "duration": 30},
     # Blanchiment dentaire
     {"id": "blanch_am", "category": "Blanchiment", "name": "Blanchiment dentaire américain", "price": 60, "duration": 60},
