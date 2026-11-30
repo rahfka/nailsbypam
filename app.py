@@ -35,9 +35,9 @@ SERVICES = [
     {"id": "ep_demi_jambes", "category": "Épilation", "name": "Épilation demi-jambes", "price": 15, "duration": 25},
     {"id": "ep_demi_bras", "category": "Épilation", "name": "Épilation demi-bras", "price": 10, "duration": 20},
     # Onglerie
-    {"id": "ong_pose_gel_ext", "category": "Onglerie", "name": "Pose complète rallongement gel", "price": 50, "duration": 90},
+    {"id": "ong_pose_gel_ext", "category": "Onglerie", "name": "Pose complète rallongement gel", "price": 50, "duration": 75},
     {"id": "ong_pose_gel", "category": "Onglerie", "name": "Pose gel sans extension", "price": 35, "duration": 60},
-    {"id": "ong_remplissage_gel", "category": "Onglerie", "name": "Remplissage gel", "price": 40, "duration": 75},
+    {"id": "ong_remplissage_gel", "category": "Onglerie", "name": "Remplissage gel", "price": 40, "duration": 60},
     {"id": "ong_semi_perm", "category": "Onglerie", "name": "Pose semi-permanent", "price": 30, "duration": 45},
     {"id": "ong_depose", "category": "Onglerie", "name": "Dépose", "price": 15, "duration": 20},
     {"id": "ong_oncle_casse", "category": "Onglerie", "name": "Ongle cassé", "price": 2, "duration": 15},
