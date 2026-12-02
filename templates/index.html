@@ -214,7 +214,7 @@
 
     textarea {
       resize: vertical;
-      min-height: 82px;
+      min-height: 76px;
       line-height: 1.45;
     }
 
@@ -353,11 +353,12 @@
 
     .msg {
       margin-top: 16px;
-      padding: 16px 18px;
+      padding: 14px 16px;
       border-radius: var(--radius-md);
       font-size: 0.92rem;
       font-weight: 500;
       line-height: 1.5;
+      white-space: pre-line;
       display: none;
     }
 
@@ -373,23 +374,6 @@
       background: var(--err-bg);
       color: var(--err-ink);
       border: 1px solid #f5c2c2;
-    }
-
-    .confirm-title {
-      font-weight: 700;
-      font-size: 1rem;
-      margin-bottom: 6px;
-    }
-
-    .confirm-list {
-      margin: 8px 0 0;
-      padding-left: 18px;
-      font-size: 0.88rem;
-      font-weight: 400;
-    }
-
-    .confirm-list li {
-      margin-bottom: 4px;
     }
 
     .footer-bar {
@@ -500,8 +484,8 @@
           </div>
           <div class="full">
             <label for="client_notes">Note ou observation (optionnel)</label>
-            <textarea id="client_notes" maxlength="500" placeholder="Ex. : dépose à prévoir, ongles courts, sensibilité, préférence particulière..."></textarea>
-            <div class="field-hint">Ajoutez ici toute information utile pour préparer votre rendez-vous.</div>
+            <textarea id="client_notes" maxlength="500" placeholder="Ex. : dépose à prévoir, ongles courts, sensibilité..."></textarea>
+            <div class="field-hint">Ajoutez ici toute précision utile pour votre rendez-vous.</div>
           </div>
         </div>
       </div>
@@ -617,13 +601,6 @@
       return `${y}-${m}-${d}`;
     }
 
-    function formatDisplayDate(dateStr) {
-      if (!dateStr) return "";
-      const parts = dateStr.split("-");
-      if (parts.length !== 3) return dateStr;
-      return `${parts[2]}/${parts[1]}/${parts[0]}`;
-    }
-
     function isSlotInPast(dateStr, startTimeStr) {
       const todayStr = getLocalTodayStr();
       if (dateStr < todayStr) return true;
@@ -729,6 +706,7 @@
     async function loadSlots() {
       selectedSlot = "";
       selectedSlotLabel = "";
+      feedbackEl.className = "msg";
 
       const minAllowedDate = getLocalTodayStr();
       dateEl.min = minAllowedDate;
@@ -778,63 +756,18 @@
       });
     }
 
-    serviceEl.addEventListener("change", () => {
-      feedbackEl.className = "msg";
-      feedbackEl.innerHTML = "";
-      loadSlots();
-    });
-
-    dateEl.addEventListener("change", () => {
-      feedbackEl.className = "msg";
-      feedbackEl.innerHTML = "";
-      loadSlots();
-    });
-
-    function renderBookingConfirmation(data, summary) {
-      feedbackEl.className = "msg ok";
-      feedbackEl.innerHTML = "";
-
-      const title = document.createElement("div");
-      title.className = "confirm-title";
-      title.textContent = data.message || "Votre rendez-vous est bien confirmé !";
-      feedbackEl.appendChild(title);
-
-      const intro = document.createElement("div");
-      intro.textContent = "Voici le récapitulatif de votre réservation chez Nailsbypam :";
-      feedbackEl.appendChild(intro);
-
-      const list = document.createElement("ul");
-      list.className = "confirm-list";
-
-      const items = [
-        `Prestation : ${summary.serviceName} (${summary.price} € — ${summary.duration} min)`,
-        `Date : ${summary.formattedDate}`,
-        `Horaire : ${summary.slotLabel}`,
-        `Cliente : ${summary.clientName} (${summary.clientPhone})`
-      ];
-      if (summary.notes) {
-        items.push(`Note / observation : ${summary.notes}`);
-      }
-
-      items.forEach(txt => {
-        const li = document.createElement("li");
-        li.textContent = txt;
-        list.appendChild(li);
-      });
-
-      feedbackEl.appendChild(list);
-    }
+    serviceEl.addEventListener("change", loadSlots);
+    dateEl.addEventListener("change", loadSlots);
 
     document.getElementById("submit-btn").addEventListener("click", async () => {
       feedbackEl.className = "msg";
-      feedbackEl.innerHTML = "";
 
       const minAllowedDate = getLocalTodayStr();
       const selectedOpt = serviceEl.options[serviceEl.selectedIndex];
       const clientName = document.getElementById("client_name").value.trim();
       const clientPhone = document.getElementById("client_phone").value.trim();
       const clientEmail = document.getElementById("client_email").value.trim();
-      const clientNotes = document.getElementById("client_notes").value.trim();
+      const notes = document.getElementById("client_notes").value.trim();
 
       if (!serviceEl.value) {
         feedbackEl.className = "msg err";
@@ -868,8 +801,7 @@
         client_name: clientName,
         client_phone: clientPhone,
         client_email: clientEmail,
-        notes: clientNotes,
-        client_notes: clientNotes
+        notes: notes
       };
 
       const res = await fetch("/book", {
@@ -878,25 +810,28 @@
         body: JSON.stringify(payload)
       });
       const data = await res.json();
+
       if (res.ok && data.ok) {
-        const summary = {
-          serviceName: selectedOpt ? (selectedOpt.dataset.name || selectedOpt.textContent) : serviceEl.value,
-          price: selectedOpt ? selectedOpt.dataset.price : "",
-          duration: selectedOpt ? selectedOpt.dataset.duration : "",
-          formattedDate: formatDisplayDate(dateEl.value),
-          slotLabel: selectedSlotLabel || selectedSlot,
-          clientName,
-          clientPhone,
-          notes: clientNotes
-        };
+        const serviceLabel = selectedOpt ? (selectedOpt.dataset.name || selectedOpt.textContent) : serviceEl.value;
+        const lines = [
+          data.message || "Votre rendez-vous est bien confirmé !",
+          `• Prestation : ${serviceLabel}`,
+          `• Date : ${dateEl.value}`,
+          `• Horaire : ${selectedSlotLabel || selectedSlot}`,
+          `• Cliente : ${clientName} (${clientPhone})`
+        ];
+        if (notes) {
+          lines.push(`• Note / observation : ${notes}`);
+        }
 
         document.getElementById("client_name").value = "";
         document.getElementById("client_phone").value = "";
         document.getElementById("client_email").value = "";
         document.getElementById("client_notes").value = "";
 
-        renderBookingConfirmation(data, summary);
-        loadSlots();
+        await loadSlots();
+        feedbackEl.className = "msg ok";
+        feedbackEl.textContent = lines.join("\n");
       } else {
         feedbackEl.className = "msg err";
         feedbackEl.textContent = data.error || "Erreur lors de la réservation.";
