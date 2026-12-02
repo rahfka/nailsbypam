@@ -13,12 +13,14 @@
     .kpi { font-size: 1.8rem; font-weight: 700; margin-top: 6px; }
     .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 20px; margin-bottom: 24px; }
     .panel { background: #fff; padding: 18px; border-radius: 12px; box-shadow: 0 3px 12px rgba(0,0,0,0.05); }
-    input, select, button { padding: 8px 10px; border-radius: 7px; border: 1px solid #ccc; margin-bottom: 10px; width: 100%; box-sizing: border-box; }
+    input, select, textarea, button { padding: 8px 10px; border-radius: 7px; border: 1px solid #ccc; margin-bottom: 10px; width: 100%; box-sizing: border-box; font-family: inherit; }
+    textarea { min-height: 68px; resize: vertical; }
     button { background: #1f1f1f; color: #fff; border: none; font-weight: 600; cursor: pointer; }
     button.danger { background: #b02a37; width: auto; padding: 5px 10px; font-size: 0.85rem; margin: 0; }
     table { width: 100%; border-collapse: collapse; background: #fff; border-radius: 12px; overflow: hidden; }
-    th, td { padding: 10px 12px; border-bottom: 1px solid #eee; text-align: left; font-size: 0.9rem; }
+    th, td { padding: 10px 12px; border-bottom: 1px solid #eee; text-align: left; font-size: 0.9rem; vertical-align: top; }
     th { background: #fafafa; }
+    .note-box { margin-top: 4px; padding: 5px 8px; background: #fdf8f5; border-left: 3px solid #b88363; border-radius: 4px; font-size: 0.82rem; color: #443832; }
   </style>
 </head>
 <body>
@@ -54,6 +56,7 @@
           <input type="time" name="start_time" required />
           <input type="text" name="client_name" placeholder="Nom de la cliente" required />
           <input type="text" name="client_phone" placeholder="Téléphone" />
+          <textarea name="notes" placeholder="Note / observation (optionnel)"></textarea>
           <button type="submit">Ajouter le RDV</button>
         </form>
       </div>
@@ -98,10 +101,16 @@
         </thead>
         <tbody>
           {% for a in appointments %}
+            {% set appt_note = a.notes if a.notes is defined and a.notes else (a.client_notes if a.client_notes is defined and a.client_notes else '') %}
             <tr>
               <td>{{ a.appt_date }}</td>
               <td>{{ a.start_time }} - {{ a.end_time }}</td>
-              <td>{{ a.client_name }}<br><small>{{ a.client_phone }}</small></td>
+              <td>
+                {{ a.client_name }}<br><small>{{ a.client_phone }}</small>
+                {% if appt_note %}
+                  <div class="note-box">Note : {{ appt_note }}</div>
+                {% endif %}
+              </td>
               <td>{{ a.service_name }}</td>
               <td>{{ a.price }} €</td>
               <td>{{ a.status }}</td>
