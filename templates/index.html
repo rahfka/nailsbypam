@@ -4,8 +4,6 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Prendre rendez-vous — Nailsbypam</title>
-  <link rel="manifest" href="/static/manifest.json">
-  <link rel="apple-touch-icon" href="https://nailsbypam.fr/wp-content/uploads/logo.png">
   <meta name="theme-color" content="#b88363">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -30,9 +28,7 @@
       --shadow: 0 14px 40px rgba(45, 30, 22, 0.07);
     }
 
-    * {
-      box-sizing: border-box;
-    }
+    * { box-sizing: border-box; }
 
     body {
       margin: 0;
@@ -82,7 +78,6 @@
       font-size: clamp(2rem, 5vw, 2.75rem);
       font-weight: 600;
       line-height: 1.1;
-      letter-spacing: 0.01em;
       color: var(--ink);
     }
 
@@ -112,9 +107,7 @@
       border-radius: 999px;
     }
 
-    .form-body {
-      padding: 28px;
-    }
+    .form-body { padding: 28px; }
 
     .step-block {
       margin-bottom: 22px;
@@ -156,9 +149,7 @@
     }
 
     @media (max-width: 560px) {
-      .cat-grid {
-        grid-template-columns: 1fr;
-      }
+      .cat-grid { grid-template-columns: 1fr; }
     }
 
     .cat-btn {
@@ -175,16 +166,10 @@
       transition: all 0.18s ease;
     }
 
-    .cat-btn:hover {
-      border-color: var(--accent);
-      background: var(--accent-soft);
-    }
-
-    .cat-btn.active {
+    .cat-btn:hover, .cat-btn.active {
       background: var(--accent);
       border-color: var(--accent);
       color: #ffffff;
-      box-shadow: 0 6px 16px rgba(184, 131, 99, 0.28);
     }
 
     label {
@@ -195,12 +180,7 @@
       margin-bottom: 6px;
     }
 
-    select,
-    input[type="date"],
-    input[type="text"],
-    input[type="tel"],
-    input[type="email"],
-    textarea {
+    select, input[type="date"], input[type="text"], input[type="tel"], input[type="email"], textarea {
       width: 100%;
       padding: 12px 14px;
       font-family: inherit;
@@ -209,7 +189,6 @@
       background: var(--bg-card);
       border: 1px solid #dfd1c8;
       border-radius: var(--radius-md);
-      transition: border-color 0.2s ease, box-shadow 0.2s ease;
     }
 
     textarea {
@@ -218,24 +197,13 @@
       line-height: 1.45;
     }
 
-    select:focus,
-    input:focus,
-    textarea:focus {
-      outline: none;
-      border-color: var(--accent);
-      box-shadow: 0 0 0 3px rgba(184, 131, 99, 0.18);
-    }
-
     .field-hint {
       margin-top: 6px;
       font-size: 0.78rem;
       color: var(--muted);
     }
 
-    .sub-wrap {
-      margin-top: 12px;
-      display: none;
-    }
+    .sub-wrap { margin-top: 12px; display: none; }
 
     .meta-card {
       margin-top: 12px;
@@ -251,22 +219,9 @@
       font-size: 0.9rem;
     }
 
-    .meta-price {
-      font-weight: 700;
-      font-size: 1.05rem;
-      color: var(--accent-dark);
-    }
-
-    .meta-duration {
-      color: var(--muted);
-      font-size: 0.86rem;
-    }
-
-    .hours-hint {
-      margin-top: 8px;
-      font-size: 0.8rem;
-      color: var(--muted);
-    }
+    .meta-price { font-weight: 700; font-size: 1.05rem; color: var(--accent-dark); }
+    .meta-duration { color: var(--muted); font-size: 0.86rem; }
+    .hours-hint { margin-top: 8px; font-size: 0.8rem; color: var(--muted); }
 
     .slots {
       display: grid;
@@ -275,15 +230,10 @@
       margin-top: 4px;
     }
 
-    .slots-empty {
-      grid-column: 1 / -1;
-      font-size: 0.88rem;
-      color: var(--muted);
-      padding: 6px 0;
-    }
+    .slots-empty { grid-column: 1 / -1; font-size: 0.88rem; color: var(--muted); padding: 6px 0; }
 
     .slot-btn {
-      padding: 10px 10px;
+      padding: 10px;
       border-radius: 10px;
       border: 1px solid #dccac0;
       background: var(--bg-card);
@@ -292,20 +242,12 @@
       font-size: 0.86rem;
       font-weight: 600;
       cursor: pointer;
-      transition: all 0.18s ease;
-    }
-
-    .slot-btn:hover {
-      border-color: var(--accent);
-      background: var(--accent-soft);
-      transform: translateY(-1px);
     }
 
     .slot-btn.active {
       background: var(--accent);
       border-color: var(--accent);
       color: #ffffff;
-      box-shadow: 0 6px 16px rgba(184, 131, 99, 0.3);
     }
 
     .client-grid {
@@ -314,20 +256,12 @@
       gap: 14px;
     }
 
-    .client-grid .full {
-      grid-column: 1 / -1;
-    }
+    .client-grid .full { grid-column: 1 / -1; }
 
     @media (max-width: 560px) {
-      .client-grid {
-        grid-template-columns: 1fr;
-      }
-      .form-body {
-        padding: 20px 16px;
-      }
-      .header {
-        padding: 26px 18px 20px;
-      }
+      .client-grid { grid-template-columns: 1fr; }
+      .form-body { padding: 20px 16px; }
+      .header { padding: 26px 18px 20px; }
     }
 
     .submit-btn {
@@ -340,15 +274,7 @@
       font-family: inherit;
       font-size: 1rem;
       font-weight: 600;
-      letter-spacing: 0.02em;
       cursor: pointer;
-      transition: transform 0.18s ease, box-shadow 0.2s ease, opacity 0.2s ease;
-      box-shadow: 0 10px 24px rgba(23, 18, 16, 0.18);
-    }
-
-    .submit-btn:hover {
-      transform: translateY(-1px);
-      box-shadow: 0 14px 28px rgba(23, 18, 16, 0.24);
     }
 
     .msg {
@@ -374,29 +300,6 @@
       background: var(--err-bg);
       color: var(--err-ink);
       border: 1px solid #f5c2c2;
-    }
-
-    .footer-bar {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      flex-wrap: wrap;
-      gap: 10px;
-      margin-top: 22px;
-      padding-top: 16px;
-      border-top: 1px solid var(--border);
-      font-size: 0.82rem;
-      color: var(--muted);
-    }
-
-    .footer-bar a {
-      color: var(--accent-dark);
-      text-decoration: none;
-      font-weight: 600;
-    }
-
-    .footer-bar a:hover {
-      text-decoration: underline;
     }
   </style>
 </head>
@@ -492,86 +395,64 @@
 
       <button class="submit-btn" id="submit-btn">Confirmer mon rendez-vous</button>
       <div id="feedback" class="msg"></div>
-
-      <div class="footer-bar">
-        <span>Nailsbypam — Réservation en ligne</span>
-        <a href="/admin">Accès gestionnaire</a>
-      </div>
     </div>
   </div>
 
   <script>
+    // Remplace par l'URL de ton backend Flask si tu en as un (ex. 'https://nailsbypam.onrender.com')
+    const API_BASE_URL = "";
+
     const ALL_SERVICES = [
-      {% for s in services %}
-      {
-        id: {{ s.id | tojson }},
-        category: {{ s.category | tojson }},
-        name: {{ s.name | tojson }},
-        price: {{ s.price }},
-        duration: {{ s.duration }}
-      }{% if not loop.last %},{% endif %}
-      {% endfor %}
+      { id: "ep_sourcils", category: "Épilation", name: "Épilation sourcils", price: 10, duration: 15 },
+      { id: "ep_levres", category: "Épilation", name: "Épilation lèvres", price: 5, duration: 10 },
+      { id: "ep_aisselles", category: "Épilation", name: "Épilation aisselles", price: 10, duration: 15 },
+      { id: "ep_maillot_semi", category: "Épilation", name: "Épilation maillot semi-intégral", price: 15, duration: 25 },
+      { id: "ep_maillot_int", category: "Épilation", name: "Épilation maillot intégral", price: 20, duration: 35 },
+      { id: "ep_jambes_ent", category: "Épilation", name: "Épilation jambes entières", price: 20, duration: 40 },
+      { id: "ep_demi_jambes", category: "Épilation", name: "Épilation demi-jambes", price: 15, duration: 25 },
+      { id: "ep_demi_bras", category: "Épilation", name: "Épilation demi-bras", price: 10, duration: 20 },
+      { id: "ep_complet", category: "Épilation", name: "Complet : visage / aisseles / maillot integral / jambes entieres", price: 50, duration: 60 },
+      { id: "ong_pose_gel_ext", category: "Onglerie", name: "Pose complète rallongement gel", price: 50, duration: 75 },
+      { id: "ong_pose_gel", category: "Onglerie", name: "Pose gel sans extension", price: 35, duration: 60 },
+      { id: "ong_remplissage_gel", category: "Onglerie", name: "Remplissage gel", price: 40, duration: 60 },
+      { id: "ong_semi_perm", category: "Onglerie", name: "Pose semi-permanent", price: 30, duration: 45 },
+      { id: "ong_depose", category: "Onglerie", name: "Dépose", price: 15, duration: 20 },
+      { id: "ong_oncle_casse", category: "Onglerie", name: "Ongle cassé", price: 2, duration: 15 },
+      { id: "cils_cil_a_cil", category: "Cils", name: "Cils à cils", price: 50, duration: 60 },
+      { id: "cils_vol_mixte", category: "Cils", name: "Pose mixte", price: 60, duration: 60 },
+      { id: "cils_vol_russe", category: "Cils", name: "Volume russe", price: 70, duration: 90 },
+      { id: "cils_depose", category: "Cils", name: "Dépose extensions", price: 20, duration: 30 },
+      { id: "blanch_am", category: "Blanchiment", name: "Blanchiment dentaire américain", price: 60, duration: 60 },
+      { id: "blanch_retouche", category: "Blanchiment", name: "Retouche blanchiment dentaire américain", price: 50, duration: 45 }
     ];
 
     const SUBCATEGORIES_BY_CAT = {
       "Onglerie": {
         label: "Type de soin onglerie",
         items: [
-          {
-            key: "gel",
-            title: "Gel & rallongement",
-            match: (s) => ["ong_pose_gel_ext", "ong_pose_gel", "ong_remplissage_gel"].includes(s.id)
-          },
-          {
-            key: "semi_retouche",
-            title: "Semi-permanent, dépose & retouche",
-            match: (s) => ["ong_semi_perm", "ong_depose", "ong_oncle_casse"].includes(s.id)
-          }
+          { key: "gel", title: "Gel & rallongement", match: (s) => ["ong_pose_gel_ext", "ong_pose_gel", "ong_remplissage_gel"].includes(s.id) },
+          { key: "semi_retouche", title: "Semi-permanent, dépose & retouche", match: (s) => ["ong_semi_perm", "ong_depose", "ong_oncle_casse"].includes(s.id) }
         ]
       },
       "Épilation": {
         label: "Zone d'épilation",
         items: [
-          {
-            key: "visage_bras_aisselles",
-            title: "Visage, aisselles & bras",
-            match: (s) => ["ep_sourcils", "ep_levres", "ep_aisselles", "ep_demi_bras"].includes(s.id)
-          },
-          {
-            key: "maillot_jambes",
-            title: "Maillot & jambes",
-            match: (s) => ["ep_maillot_semi", "ep_maillot_int", "ep_jambes_ent", "ep_demi_jambes"].includes(s.id)
-          },
-          {
-            key: "complet_direct",
-            title: "Complet : visage / aisseles / maillot integral / jambes entieres — 50 € (60 min)",
-            match: (s) => ["ep_complet"].includes(s.id)
-          }
+          { key: "visage_bras_aisselles", title: "Visage, aisselles & bras", match: (s) => ["ep_sourcils", "ep_levres", "ep_aisselles", "ep_demi_bras"].includes(s.id) },
+          { key: "maillot_jambes", title: "Maillot & jambes", match: (s) => ["ep_maillot_semi", "ep_maillot_int", "ep_jambes_ent", "ep_demi_jambes"].includes(s.id) },
+          { key: "complet_direct", title: "Complet : visage / aisseles / maillot integral / jambes entieres — 50 € (60 min)", match: (s) => ["ep_complet"].includes(s.id) }
         ]
       },
       "Cils": {
         label: "Type de pose ou dépose",
         items: [
-          {
-            key: "poses_cils",
-            title: "Poses extensions (Cil à cil, Volume)",
-            match: (s) => ["cils_cil_a_cil", "cils_vol_mixte", "cils_vol_russe"].includes(s.id)
-          },
-          {
-            key: "depose_cils",
-            title: "Dépose extensions",
-            match: (s) => ["cils_depose"].includes(s.id)
-          }
+          { key: "poses_cils", title: "Poses extensions (Cil à cil, Volume)", match: (s) => ["cils_cil_a_cil", "cils_vol_mixte", "cils_vol_russe"].includes(s.id) },
+          { key: "depose_cils", title: "Dépose extensions", match: (s) => ["cils_depose"].includes(s.id) }
         ]
       },
       "Blanchiment": {
         label: "Formule blanchiment dentaire américain",
         items: [
-          {
-            key: "blanchiment_soins",
-            title: "Séance complète & retouche",
-            match: (s) => ["blanch_am", "blanch_retouche"].includes(s.id)
-          }
+          { key: "blanchiment_soins", title: "Séance complète & retouche", match: (s) => ["blanch_am", "blanch_retouche"].includes(s.id) }
         ]
       }
     };
@@ -595,27 +476,36 @@
 
     function getLocalTodayStr() {
       const now = new Date();
-      const y = now.getFullYear();
-      const m = String(now.getMonth() + 1).padStart(2, "0");
-      const d = String(now.getDate()).padStart(2, "0");
-      return `${y}-${m}-${d}`;
+      return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
     }
 
     function isSlotInPast(dateStr, startTimeStr) {
       const todayStr = getLocalTodayStr();
       if (dateStr < todayStr) return true;
       if (dateStr > todayStr) return false;
-
-      const parts = (startTimeStr || "").split(":");
-      if (parts.length < 2) return false;
-      const slotH = parseInt(parts[0], 10);
-      const slotM = parseInt(parts[1], 10);
-      if (Number.isNaN(slotH) || Number.isNaN(slotM)) return false;
-
+      const [h, m] = (startTimeStr || "").split(":").map(Number);
+      if (Number.isNaN(h) || Number.isNaN(m)) return false;
       const now = new Date();
-      const nowMinutes = now.getHours() * 60 + now.getMinutes();
-      const slotMinutes = slotH * 60 + slotM;
-      return slotMinutes <= nowMinutes;
+      return (h * 60 + m) <= (now.getHours() * 60 + now.getMinutes());
+    }
+
+    function generateDefaultSlots(dateStr, durationMin) {
+      const d = new Date(`${dateStr}T00:00:00`);
+      if (Number.isNaN(d.getTime())) return [];
+      const day = d.getDay(); // 0=Dim, 1=Lun ... 5=Ven, 6=Sam
+      if (day === 0 || day === 6) return [];
+      const startMin = (day === 1 ? 9 : 8) * 60;
+      const endMin = 19 * 60;
+      const out = [];
+      for (let t = startMin; t + durationMin + 5 <= endMin; t += 30) {
+        const sH = String(Math.floor(t / 60)).padStart(2, "0");
+        const sM = String(t % 60).padStart(2, "0");
+        const eTotal = t + durationMin;
+        const eH = String(Math.floor(eTotal / 60)).padStart(2, "0");
+        const eM = String(eTotal % 60).padStart(2, "0");
+        out.push({ start: `${sH}:${sM}`, end: `${eH}:${eM}` });
+      }
+      return out;
     }
 
     const today = getLocalTodayStr();
@@ -635,13 +525,10 @@
       const catConfig = SUBCATEGORIES_BY_CAT[cat];
       if (!catConfig || !subKey) {
         serviceWrapEl.style.display = "none";
-        serviceEl.innerHTML = '<option value="">-- Choisir une prestation --</option>';
         return;
       }
-
       const subObj = catConfig.items.find(i => i.key === subKey);
       const filtered = ALL_SERVICES.filter(s => s.category === cat && (!subObj || subObj.match(s)));
-
       serviceEl.innerHTML = '<option value="">-- Choisir une prestation --</option>';
       filtered.forEach(s => {
         const opt = document.createElement("option");
@@ -652,7 +539,6 @@
         opt.textContent = `${s.name} — ${s.price} € (${s.duration} min)`;
         serviceEl.appendChild(opt);
       });
-
       serviceWrapEl.style.display = "block";
       if (filtered.length === 1) {
         serviceEl.value = filtered[0].id;
@@ -665,22 +551,18 @@
         catButtons.forEach(b => b.classList.remove("active"));
         btn.classList.add("active");
         selectedCategory = btn.dataset.cat;
-
         const config = SUBCATEGORIES_BY_CAT[selectedCategory];
         subLabelEl.textContent = config.label;
         subSelectEl.innerHTML = '<option value="">-- Choisir une sous-catégorie --</option>';
-
         config.items.forEach(item => {
           const opt = document.createElement("option");
           opt.value = item.key;
           opt.textContent = item.title;
           subSelectEl.appendChild(opt);
         });
-
         subWrapEl.style.display = "block";
         serviceWrapEl.style.display = "none";
         resetFromService();
-
         if (config.items.length === 1) {
           subSelectEl.value = config.items[0].key;
           populateServices(selectedCategory, config.items[0].key);
@@ -688,9 +570,7 @@
       });
     });
 
-    subSelectEl.addEventListener("change", () => {
-      populateServices(selectedCategory, subSelectEl.value);
-    });
+    subSelectEl.addEventListener("change", () => populateServices(selectedCategory, subSelectEl.value));
 
     function updateMeta() {
       const opt = serviceEl.options[serviceEl.selectedIndex];
@@ -707,12 +587,9 @@
       selectedSlot = "";
       selectedSlotLabel = "";
       feedbackEl.className = "msg";
-
       const minAllowedDate = getLocalTodayStr();
       dateEl.min = minAllowedDate;
-      if (dateEl.value && dateEl.value < minAllowedDate) {
-        dateEl.value = minAllowedDate;
-      }
+      if (dateEl.value && dateEl.value < minAllowedDate) dateEl.value = minAllowedDate;
 
       const sid = serviceEl.value;
       const d = dateEl.value;
@@ -723,17 +600,23 @@
         return;
       }
 
-      if (d < minAllowedDate) {
-        slotsEl.innerHTML = '<div class="slots-empty">Vous ne pouvez pas sélectionner une date déjà passée.</div>';
-        return;
+      const opt = serviceEl.options[serviceEl.selectedIndex];
+      const duration = parseInt(opt?.dataset?.duration || "30", 10);
+      let rawSlots = [];
+
+      if (API_BASE_URL) {
+        try {
+          const res = await fetch(`${API_BASE_URL}/api/slots?service_id=${encodeURIComponent(sid)}&date=${encodeURIComponent(d)}`);
+          const data = await res.json();
+          rawSlots = Array.isArray(data.slots) ? data.slots : [];
+        } catch (_) {
+          rawSlots = generateDefaultSlots(d, duration);
+        }
+      } else {
+        rawSlots = generateDefaultSlots(d, duration);
       }
 
-      slotsEl.innerHTML = '<div class="slots-empty">Recherche des créneaux disponibles...</div>';
-      const res = await fetch(`/api/slots?service_id=${encodeURIComponent(sid)}&date=${encodeURIComponent(d)}`);
-      const data = await res.json();
-      const rawSlots = Array.isArray(data.slots) ? data.slots : [];
       const availableSlots = rawSlots.filter(s => !isSlotInPast(d, s.start));
-
       slotsEl.innerHTML = "";
       if (availableSlots.length === 0) {
         slotsEl.innerHTML = '<div class="slots-empty">Aucun créneau disponible sur cette date.</div>';
@@ -761,7 +644,6 @@
 
     document.getElementById("submit-btn").addEventListener("click", async () => {
       feedbackEl.className = "msg";
-
       const minAllowedDate = getLocalTodayStr();
       const selectedOpt = serviceEl.options[serviceEl.selectedIndex];
       const clientName = document.getElementById("client_name").value.trim();
@@ -774,20 +656,17 @@
         feedbackEl.textContent = "Veuillez choisir une prestation avant de confirmer.";
         return;
       }
-
       if (!dateEl.value || dateEl.value < minAllowedDate) {
         feedbackEl.className = "msg err";
         feedbackEl.textContent = "Veuillez choisir une date d'aujourd'hui ou à venir.";
         return;
       }
-
       if (!selectedSlot || isSlotInPast(dateEl.value, selectedSlot)) {
         feedbackEl.className = "msg err";
         feedbackEl.textContent = "Ce créneau horaire n'est plus disponible. Veuillez en choisir un autre.";
         loadSlots();
         return;
       }
-
       if (!clientName || !clientPhone) {
         feedbackEl.className = "msg err";
         feedbackEl.textContent = "Veuillez renseigner votre prénom, nom et numéro de téléphone.";
@@ -804,43 +683,45 @@
         notes: notes
       };
 
-      const res = await fetch("/book", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload)
-      });
-      const data = await res.json();
+      const serviceLabel = selectedOpt ? (selectedOpt.dataset.name || selectedOpt.textContent) : serviceEl.value;
+      const lines = [
+        `Rendez-vous confirmé pour ${serviceLabel} le ${dateEl.value} à ${selectedSlot}.`,
+        `• Prestation : ${serviceLabel}`,
+        `• Date : ${dateEl.value}`,
+        `• Horaire : ${selectedSlotLabel || selectedSlot}`,
+        `• Cliente : ${clientName} (${clientPhone})`
+      ];
+      if (notes) lines.push(`• Note / observation : ${notes}`);
 
-      if (res.ok && data.ok) {
-        const serviceLabel = selectedOpt ? (selectedOpt.dataset.name || selectedOpt.textContent) : serviceEl.value;
-        const lines = [
-          data.message || "Votre rendez-vous est bien confirmé !",
-          `• Prestation : ${serviceLabel}`,
-          `• Date : ${dateEl.value}`,
-          `• Horaire : ${selectedSlotLabel || selectedSlot}`,
-          `• Cliente : ${clientName} (${clientPhone})`
-        ];
-        if (notes) {
-          lines.push(`• Note / observation : ${notes}`);
+      if (API_BASE_URL) {
+        try {
+          const res = await fetch(`${API_BASE_URL}/book`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload)
+          });
+          const data = await res.json();
+          if (!res.ok || !data.ok) {
+            feedbackEl.className = "msg err";
+            feedbackEl.textContent = data.error || "Erreur lors de la réservation.";
+            return;
+          }
+          if (data.message) lines[0] = data.message;
+        } catch (_) {
+          feedbackEl.className = "msg err";
+          feedbackEl.textContent = "Impossible de contacter le serveur de réservation.";
+          return;
         }
-
-        document.getElementById("client_name").value = "";
-        document.getElementById("client_phone").value = "";
-        document.getElementById("client_email").value = "";
-        document.getElementById("client_notes").value = "";
-
-        await loadSlots();
-        feedbackEl.className = "msg ok";
-        feedbackEl.textContent = lines.join("\n");
-      } else {
-        feedbackEl.className = "msg err";
-        feedbackEl.textContent = data.error || "Erreur lors de la réservation.";
       }
-    });
 
-    if ("serviceWorker" in navigator) {
-      navigator.serviceWorker.register("/static/sw.js").catch(() => {});
-    }
+      document.getElementById("client_name").value = "";
+      document.getElementById("client_phone").value = "";
+      document.getElementById("client_email").value = "";
+      document.getElementById("client_notes").value = "";
+      await loadSlots();
+      feedbackEl.className = "msg ok";
+      feedbackEl.textContent = lines.join("\n");
+    });
   </script>
 </body>
 </html>
