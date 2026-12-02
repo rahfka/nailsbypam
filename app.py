@@ -338,7 +338,6 @@ def brainbot_status():
             if str(a.get("appt_date", "")).startswith(month_prefix)
         )
 
-        # Récupère aussi d'éventuelles commandes en attente depuis BrainBot
         executed_commands = []
         if BRAINBOT_URL:
             try:
