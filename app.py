@@ -1,6 +1,7 @@
 import os
 import sqlite3
-from datetime import datetime, timedelta, time
+import threading
+from datetime import datetime, timedelta, time, timezone
 from functools import wraps
 from flask import Flask, render_template, request, redirect, url_for, session, jsonify
 import requests
@@ -12,6 +13,11 @@ ADMIN_PASSWORD = os.environ.get("ADMIN_PASSWORD", "pam2026")
 DATABASE_URL = os.environ.get("DATABASE_URL", "").strip()
 TELEGRAM_BOT_TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
 TELEGRAM_CHAT_ID = os.environ.get("TELEGRAM_CHAT_ID", "").strip()
+
+# Orchestration BrainBot
+BRAINBOT_URL = os.environ.get("BRAINBOT_URL", "").strip().rstrip("/")
+ORCHESTRATOR_SECRET = os.environ.get("ORCHESTRATOR_SECRET", "").strip()
+BRAINBOT_BOT_KEY = os.environ.get("BRAINBOT_BOT_KEY", "nailsbypam").strip()
 
 BUFFER_MINUTES = 5
 
@@ -134,6 +140,53 @@ def init_db():
     conn.close()
 
 
+def _brainbot_headers() -> dict:
+    headers = {"Content-Type": "application/json", "Accept": "application/json"}
+    if ORCHESTRATOR_SECRET:
+        headers["Authorization"] = f"Bearer {ORCHESTRATOR_SECRET}"
+        headers["X-Orchestrator-Secret"] = ORCHESTRATOR_SECRET
+    return headers
+
+
+def _check_orchestrator_secret() -> bool:
+    if not ORCHESTRATOR_SECRET:
+        return True
+    auth = request.headers.get("Authorization", "")
+    token = auth[7:].strip() if auth.lower().startswith("bearer ") else ""
+    if not token:
+        token = request.headers.get("X-Orchestrator-Secret", "").strip()
+    return token == ORCHESTRATOR_SECRET
+
+
+def report_to_brainbot(event_type: str, summary: str, status: str = "ok", details: dict | None = None):
+    """Envoie un événement en arrière-plan vers BrainBot sans bloquer l'utilisateur."""
+    if not BRAINBOT_URL:
+        return
+
+    payload = {
+        "bot": BRAINBOT_BOT_KEY,
+        "status": status,
+        "type": event_type,
+        "summary": summary,
+        "message": summary,
+        "details": details or {},
+        "timestamp": datetime.now(timezone.utc).isoformat(),
+    }
+
+    def _send():
+        try:
+            requests.post(
+                f"{BRAINBOT_URL}/api/bots/{BRAINBOT_BOT_KEY}/event",
+                json=payload,
+                headers=_brainbot_headers(),
+                timeout=8,
+            )
+        except Exception:
+            pass
+
+    threading.Thread(target=_send, daemon=True).start()
+
+
 def send_telegram_alert(message: str):
     if not TELEGRAM_BOT_TOKEN or not TELEGRAM_CHAT_ID:
         return
@@ -192,7 +245,6 @@ def get_available_slots(date_str: str, duration_min: int):
     busy_intervals = []
     for r in booked_rows:
         b_start = parse_hm(r["start_time"])
-        # Ajoute aussi le battement après un RDV existant
         b_end_dt = datetime.combine(target_date, parse_hm(r["end_time"])) + timedelta(minutes=BUFFER_MINUTES)
         busy_intervals.append((b_start, b_end_dt.time()))
 
@@ -204,7 +256,6 @@ def get_available_slots(date_str: str, duration_min: int):
     step = timedelta(minutes=15)
 
     while True:
-        # Fin effective incluant le battement de 5 min avant la cliente suivante
         finish_with_buffer_dt = candidate_dt + timedelta(minutes=duration_min + BUFFER_MINUTES)
         service_end_dt = candidate_dt + timedelta(minutes=duration_min)
 
@@ -244,6 +295,79 @@ def admin_required(f):
 def index():
     categories = ["Épilation", "Onglerie", "Cils", "Blanchiment"]
     return render_template("index.html", services=SERVICES, categories=categories)
+
+
+@app.route("/api/brainbot/status")
+def brainbot_status():
+    """Endpoint interrogé en direct par le Cerveau de BrainBot ([FETCH_BOT: nailsbypam])."""
+    if not _check_orchestrator_secret():
+        return jsonify({"ok": False, "error": "Unauthorized"}), 401
+
+    try:
+        conn = get_db_connection()
+        cur = conn.cursor()
+        cur.execute("SELECT * FROM appointments ORDER BY appt_date ASC, start_time ASC")
+        appointments = [dict(r) for r in cur.fetchall()]
+        cur.execute("SELECT * FROM blocked_slots ORDER BY block_date ASC, start_time ASC")
+        blocked = [dict(r) for r in cur.fetchall()]
+        cur.close()
+        conn.close()
+
+        today_str = datetime.now().strftime("%Y-%m-%d")
+        month_prefix = datetime.now().strftime("%Y-%m")
+
+        confirmed = [a for a in appointments if a.get("status") == "confirmed"]
+        today_appts = [a for a in confirmed if a.get("appt_date") == today_str]
+        upcoming_appts = [a for a in confirmed if str(a.get("appt_date", "")) >= today_str][:10]
+
+        ca_today = sum(int(a.get("price", 0)) for a in today_appts)
+        ca_month = sum(
+            int(a.get("price", 0)) for a in confirmed
+            if str(a.get("appt_date", "")).startswith(month_prefix)
+        )
+
+        # Récupère aussi d'éventuelles commandes en attente depuis BrainBot
+        executed_commands = []
+        if BRAINBOT_URL:
+            try:
+                r = requests.get(
+                    f"{BRAINBOT_URL}/api/bots/{BRAINBOT_BOT_KEY}/commands",
+                    headers=_brainbot_headers(),
+                    timeout=5,
+                )
+                if r.status_code == 200:
+                    executed_commands = r.json().get("commands") or []
+            except Exception:
+                pass
+
+        return jsonify({
+            "ok": True,
+            "status": "ok",
+            "db_backend": "postgres" if use_postgres() else "sqlite",
+            "today": today_str,
+            "stats": {
+                "confirmed_total": len(confirmed),
+                "appointments_today": len(today_appts),
+                "blocked_slots_count": len(blocked),
+                "ca_today_eur": ca_today,
+                "ca_month_eur": ca_month,
+            },
+            "upcoming_appointments": [
+                {
+                    "date": a.get("appt_date"),
+                    "start": a.get("start_time"),
+                    "end": a.get("end_time"),
+                    "service": a.get("service_name"),
+                    "price": a.get("price"),
+                    "client": a.get("client_name"),
+                    "source": a.get("source"),
+                }
+                for a in upcoming_appts
+            ],
+            "executed_commands": executed_commands,
+        })
+    except Exception as exc:
+        return jsonify({"ok": False, "status": "error", "error": str(exc)}), 500
 
 
 @app.route("/api/slots")
@@ -312,6 +436,21 @@ def book():
         f"Prestation : {service['name']} ({service['price']}€)\n"
         f"Date : {appt_date} de {start_time_str} à {end_time_str}\n"
         f"Cliente : {client_name} ({client_phone})"
+    )
+
+    report_to_brainbot(
+        "appointment_created",
+        f"Nouveau RDV web : {service['name']} ({service['price']}€) le {appt_date} à {start_time_str} pour {client_name}.",
+        details={
+            "source": "web",
+            "service_name": service["name"],
+            "price": service["price"],
+            "duration": service["duration"],
+            "appt_date": appt_date,
+            "start_time": start_time_str,
+            "end_time": end_time_str,
+            "client_name": client_name,
+        },
     )
 
     return jsonify({
@@ -417,6 +556,19 @@ def admin_add_appointment():
         cur.close()
         conn.close()
 
+        report_to_brainbot(
+            "appointment_created_admin",
+            f"RDV ajouté via admin : {service['name']} ({service['price']}€) le {appt_date} à {start_time_str} pour {client_name}.",
+            details={
+                "source": "admin",
+                "service_name": service["name"],
+                "price": service["price"],
+                "appt_date": appt_date,
+                "start_time": start_time_str,
+                "client_name": client_name,
+            },
+        )
+
     return redirect(url_for("admin_dashboard"))
 
 
@@ -430,6 +582,13 @@ def admin_cancel_appointment(appt_id):
     conn.commit()
     cur.close()
     conn.close()
+
+    report_to_brainbot(
+        "appointment_cancelled",
+        f"Rendez-vous #{appt_id} annulé depuis l'espace admin.",
+        status="warning",
+        details={"appointment_id": appt_id},
+    )
     return redirect(url_for("admin_dashboard"))
 
 
@@ -453,6 +612,17 @@ def admin_block_slot():
         cur.close()
         conn.close()
 
+        report_to_brainbot(
+            "slot_blocked",
+            f"Créneau bloqué le {block_date} ({start_time_str}-{end_time_str}) : {reason}.",
+            details={
+                "block_date": block_date,
+                "start_time": start_time_str,
+                "end_time": end_time_str,
+                "reason": reason,
+            },
+        )
+
     return redirect(url_for("admin_dashboard"))
 
 
@@ -466,7 +636,14 @@ def admin_unblock_slot(block_id):
     conn.commit()
     cur.close()
     conn.close()
+
+    report_to_brainbot(
+        "slot_unblocked",
+        f"Créneau #{block_id} débloqué.",
+        details={"block_id": block_id},
+    )
     return redirect(url_for("admin_dashboard"))
+
 
 @app.route("/debug-paths")
 def debug_paths():
@@ -482,8 +659,9 @@ def debug_paths():
 
 try:
     init_db()
-except Exception:
-    pass
+    report_to_brainbot("app_started", "Application web Nailsbypam démarrée et base initialisée.")
+except Exception as exc:
+    report_to_brainbot("app_init_error", f"Erreur initialisation DB Nailsbypam : {exc}", status="error")
 
 if __name__ == "__main__":
     app.run(host="0.0.0.0", port=int(os.environ.get("PORT", 5000)), debug=True)
