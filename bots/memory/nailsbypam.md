@@ -1,0 +1,4 @@
+- Bot : Nailsbypam (`nailsbypam`) — dépôt `rahfka/nailsbypam`
+- Rôle : Application web Flask de prise de rendez-vous beauté (épilation, onglerie, cils, blanchiment) avec espace admin.
+- Règles d'audit : Vérifier que la base de données répond correctement, qu'il n'y a pas d'erreur d'initialisation ni de créneaux incohérents. Une prise de RDV web ou admin confirmée est un événement normal (`OK :`). Une erreur DB, une panne ou une annulation multiple inhabituelle doit déclencher `ALERTE :`.
+- status_url: https://TON-URL-NAILSBYPAM.onrender.com/api/brainbot/status
