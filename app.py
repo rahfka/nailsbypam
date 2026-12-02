@@ -59,6 +59,8 @@ SERVICES = [
 ]
 
 SERVICES_BY_ID = {s["id"]: s for s in SERVICES}
+_DB_INIT_LOCK = threading.Lock()
+_DB_INITIALIZED = False
 
 
 def use_postgres():
@@ -77,67 +79,70 @@ def get_db_connection():
 
 
 def init_db():
-    conn = get_db_connection()
-    cur = conn.cursor()
-    if use_postgres():
-        cur.execute("""
-            CREATE TABLE IF NOT EXISTS appointments (
-                id SERIAL PRIMARY KEY,
-                client_name TEXT NOT NULL,
-                client_phone TEXT NOT NULL,
-                client_email TEXT DEFAULT '',
-                service_id TEXT NOT NULL,
-                service_name TEXT NOT NULL,
-                price INTEGER NOT NULL,
-                duration INTEGER NOT NULL,
-                appt_date TEXT NOT NULL,
-                start_time TEXT NOT NULL,
-                end_time TEXT NOT NULL,
-                status TEXT NOT NULL DEFAULT 'confirmed',
-                source TEXT NOT NULL DEFAULT 'web',
-                created_at TEXT NOT NULL
-            );
-        """)
-        cur.execute("""
-            CREATE TABLE IF NOT EXISTS blocked_slots (
-                id SERIAL PRIMARY KEY,
-                block_date TEXT NOT NULL,
-                start_time TEXT NOT NULL,
-                end_time TEXT NOT NULL,
-                reason TEXT DEFAULT 'Indisponible'
-            );
-        """)
-    else:
-        cur.execute("""
-            CREATE TABLE IF NOT EXISTS appointments (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                client_name TEXT NOT NULL,
-                client_phone TEXT NOT NULL,
-                client_email TEXT DEFAULT '',
-                service_id TEXT NOT NULL,
-                service_name TEXT NOT NULL,
-                price INTEGER NOT NULL,
-                duration INTEGER NOT NULL,
-                appt_date TEXT NOT NULL,
-                start_time TEXT NOT NULL,
-                end_time TEXT NOT NULL,
-                status TEXT NOT NULL DEFAULT 'confirmed',
-                source TEXT NOT NULL DEFAULT 'web',
-                created_at TEXT NOT NULL
-            );
-        """)
-        cur.execute("""
-            CREATE TABLE IF NOT EXISTS blocked_slots (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                block_date TEXT NOT NULL,
-                start_time TEXT NOT NULL,
-                end_time TEXT NOT NULL,
-                reason TEXT DEFAULT 'Indisponible'
-            );
-        """)
-    conn.commit()
-    cur.close()
-    conn.close()
+    global _DB_INITIALIZED
+    with _DB_INIT_LOCK:
+        conn = get_db_connection()
+        cur = conn.cursor()
+        if use_postgres():
+            cur.execute("""
+                CREATE TABLE IF NOT EXISTS appointments (
+                    id SERIAL PRIMARY KEY,
+                    client_name TEXT NOT NULL,
+                    client_phone TEXT NOT NULL,
+                    client_email TEXT DEFAULT '',
+                    service_id TEXT NOT NULL,
+                    service_name TEXT NOT NULL,
+                    price INTEGER NOT NULL,
+                    duration INTEGER NOT NULL,
+                    appt_date TEXT NOT NULL,
+                    start_time TEXT NOT NULL,
+                    end_time TEXT NOT NULL,
+                    status TEXT NOT NULL DEFAULT 'confirmed',
+                    source TEXT NOT NULL DEFAULT 'web',
+                    created_at TEXT NOT NULL
+                );
+            """)
+            cur.execute("""
+                CREATE TABLE IF NOT EXISTS blocked_slots (
+                    id SERIAL PRIMARY KEY,
+                    block_date TEXT NOT NULL,
+                    start_time TEXT NOT NULL,
+                    end_time TEXT NOT NULL,
+                    reason TEXT DEFAULT 'Indisponible'
+                );
+            """)
+        else:
+            cur.execute("""
+                CREATE TABLE IF NOT EXISTS appointments (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    client_name TEXT NOT NULL,
+                    client_phone TEXT NOT NULL,
+                    client_email TEXT DEFAULT '',
+                    service_id TEXT NOT NULL,
+                    service_name TEXT NOT NULL,
+                    price INTEGER NOT NULL,
+                    duration INTEGER NOT NULL,
+                    appt_date TEXT NOT NULL,
+                    start_time TEXT NOT NULL,
+                    end_time TEXT NOT NULL,
+                    status TEXT NOT NULL DEFAULT 'confirmed',
+                    source TEXT NOT NULL DEFAULT 'web',
+                    created_at TEXT NOT NULL
+                );
+            """)
+            cur.execute("""
+                CREATE TABLE IF NOT EXISTS blocked_slots (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    block_date TEXT NOT NULL,
+                    start_time TEXT NOT NULL,
+                    end_time TEXT NOT NULL,
+                    reason TEXT DEFAULT 'Indisponible'
+                );
+            """)
+        conn.commit()
+        cur.close()
+        conn.close()
+        _DB_INITIALIZED = True
 
 
 def _brainbot_headers() -> dict:
@@ -201,7 +206,7 @@ def send_telegram_alert(message: str):
 
 
 def parse_hm(hm_str: str) -> time:
-    parts = hm_str.strip().split(":")
+    parts = str(hm_str).strip().split(":")
     return time(int(parts[0]), int(parts[1]))
 
 
@@ -317,12 +322,12 @@ def brainbot_status():
         month_prefix = datetime.now().strftime("%Y-%m")
 
         confirmed = [a for a in appointments if a.get("status") == "confirmed"]
-        today_appts = [a for a in confirmed if a.get("appt_date") == today_str]
+        today_appts = [a for a in confirmed if str(a.get("appt_date", "")) == today_str]
         upcoming_appts = [a for a in confirmed if str(a.get("appt_date", "")) >= today_str][:10]
 
-        ca_today = sum(int(a.get("price", 0)) for a in today_appts)
+        ca_today = sum(int(a.get("price", 0) or 0) for a in today_appts)
         ca_month = sum(
-            int(a.get("price", 0)) for a in confirmed
+            int(a.get("price", 0) or 0) for a in confirmed
             if str(a.get("appt_date", "")).startswith(month_prefix)
         )
 
@@ -354,9 +359,9 @@ def brainbot_status():
             },
             "upcoming_appointments": [
                 {
-                    "date": a.get("appt_date"),
-                    "start": a.get("start_time"),
-                    "end": a.get("end_time"),
+                    "date": str(a.get("appt_date", "")),
+                    "start": str(a.get("start_time", "")),
+                    "end": str(a.get("end_time", "")),
                     "service": a.get("service_name"),
                     "price": a.get("price"),
                     "client": a.get("client_name"),
@@ -646,6 +651,7 @@ def admin_unblock_slot(block_id):
 
 
 @app.route("/debug-paths")
+@admin_required
 def debug_paths():
     base_dir = os.path.dirname(os.path.abspath(__file__))
     tpl_dir = os.path.join(base_dir, "templates")
@@ -659,7 +665,8 @@ def debug_paths():
 
 try:
     init_db()
-    report_to_brainbot("app_started", "Application web Nailsbypam démarrée et base initialisée.")
+    if not os.environ.get("GUNICORN_WORKER_SKIP_STARTUP_REPORT"):
+        report_to_brainbot("app_started", "Application web Nailsbypam démarrée et base initialisée.")
 except Exception as exc:
     report_to_brainbot("app_init_error", f"Erreur initialisation DB Nailsbypam : {exc}", status="error")
 
