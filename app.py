@@ -90,6 +90,7 @@ def init_db():
                     client_name TEXT NOT NULL,
                     client_phone TEXT NOT NULL,
                     client_email TEXT DEFAULT '',
+                    notes TEXT DEFAULT '',
                     service_id TEXT NOT NULL,
                     service_name TEXT NOT NULL,
                     price INTEGER NOT NULL,
@@ -102,6 +103,7 @@ def init_db():
                     created_at TEXT NOT NULL
                 );
             """)
+            cur.execute("ALTER TABLE appointments ADD COLUMN IF NOT EXISTS notes TEXT DEFAULT '';")
             cur.execute("""
                 CREATE TABLE IF NOT EXISTS blocked_slots (
                     id SERIAL PRIMARY KEY,
@@ -118,6 +120,7 @@ def init_db():
                     client_name TEXT NOT NULL,
                     client_phone TEXT NOT NULL,
                     client_email TEXT DEFAULT '',
+                    notes TEXT DEFAULT '',
                     service_id TEXT NOT NULL,
                     service_name TEXT NOT NULL,
                     price INTEGER NOT NULL,
@@ -130,6 +133,10 @@ def init_db():
                     created_at TEXT NOT NULL
                 );
             """)
+            cur.execute("PRAGMA table_info(appointments)")
+            cols = [row["name"] for row in cur.fetchall()]
+            if "notes" not in cols:
+                cur.execute("ALTER TABLE appointments ADD COLUMN notes TEXT DEFAULT '';")
             cur.execute("""
                 CREATE TABLE IF NOT EXISTS blocked_slots (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -365,6 +372,7 @@ def brainbot_status():
                     "service": a.get("service_name"),
                     "price": a.get("price"),
                     "client": a.get("client_name"),
+                    "notes": a.get("notes") or "",
                     "source": a.get("source"),
                 }
                 for a in upcoming_appts
@@ -395,6 +403,7 @@ def book():
     client_name = (data.get("client_name") or "").strip()
     client_phone = (data.get("client_phone") or "").strip()
     client_email = (data.get("client_email") or "").strip()
+    notes = (data.get("notes") or data.get("client_notes") or "").strip()[:500]
 
     service = SERVICES_BY_ID.get(service_id)
     if not service or not appt_date or not start_time_str or not client_name or not client_phone:
@@ -415,13 +424,14 @@ def book():
     cur.execute(
         f"""
         INSERT INTO appointments
-        (client_name, client_phone, client_email, service_id, service_name, price, duration, appt_date, start_time, end_time, status, source, created_at)
-        VALUES ({ph}, {ph}, {ph}, {ph}, {ph}, {ph}, {ph}, {ph}, {ph}, {ph}, 'confirmed', 'web', {ph})
+        (client_name, client_phone, client_email, notes, service_id, service_name, price, duration, appt_date, start_time, end_time, status, source, created_at)
+        VALUES ({ph}, {ph}, {ph}, {ph}, {ph}, {ph}, {ph}, {ph}, {ph}, {ph}, {ph}, 'confirmed', 'web', {ph})
         """,
         (
             client_name,
             client_phone,
             client_email,
+            notes,
             service["id"],
             service["name"],
             service["price"],
@@ -436,12 +446,15 @@ def book():
     cur.close()
     conn.close()
 
-    send_telegram_alert(
+    telegram_msg = (
         f"Nouveau RDV Nailsbypam !\n"
         f"Prestation : {service['name']} ({service['price']}€)\n"
         f"Date : {appt_date} de {start_time_str} à {end_time_str}\n"
         f"Cliente : {client_name} ({client_phone})"
     )
+    if notes:
+        telegram_msg += f"\nNote : {notes}"
+    send_telegram_alert(telegram_msg)
 
     report_to_brainbot(
         "appointment_created",
@@ -455,11 +468,13 @@ def book():
             "start_time": start_time_str,
             "end_time": end_time_str,
             "client_name": client_name,
+            "notes": notes,
         },
     )
 
     return jsonify({
         "ok": True,
+        "notes": notes,
         "message": f"Rendez-vous confirmé pour {service['name']} le {appt_date} à {start_time_str}."
     })
 
@@ -529,6 +544,7 @@ def admin_add_appointment():
     start_time_str = request.form.get("start_time", "").strip()
     client_name = request.form.get("client_name", "").strip()
     client_phone = request.form.get("client_phone", "").strip()
+    notes = (request.form.get("notes") or request.form.get("client_notes") or "").strip()[:500]
 
     if service and appt_date and start_time_str and client_name:
         start_dt = datetime.combine(datetime.strptime(appt_date, "%Y-%m-%d").date(), parse_hm(start_time_str))
@@ -541,12 +557,13 @@ def admin_add_appointment():
         cur.execute(
             f"""
             INSERT INTO appointments
-            (client_name, client_phone, client_email, service_id, service_name, price, duration, appt_date, start_time, end_time, status, source, created_at)
-            VALUES ({ph}, {ph}, '', {ph}, {ph}, {ph}, {ph}, {ph}, {ph}, {ph}, 'confirmed', 'admin', {ph})
+            (client_name, client_phone, client_email, notes, service_id, service_name, price, duration, appt_date, start_time, end_time, status, source, created_at)
+            VALUES ({ph}, {ph}, '', {ph}, {ph}, {ph}, {ph}, {ph}, {ph}, {ph}, {ph}, 'confirmed', 'admin', {ph})
             """,
             (
                 client_name,
                 client_phone or "N/A",
+                notes,
                 service["id"],
                 service["name"],
                 service["price"],
@@ -571,6 +588,7 @@ def admin_add_appointment():
                 "appt_date": appt_date,
                 "start_time": start_time_str,
                 "client_name": client_name,
+                "notes": notes,
             },
         )
 
