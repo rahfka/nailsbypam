@@ -52,7 +52,8 @@ def test_creneaux_jour_futur_inchanges(monkeypatch):
     fake_now = datetime(2026, 12, 20, 10, 0, tzinfo=nails.PARIS_TZ)
     monkeypatch.setattr(nails, "_paris_now", lambda: fake_now)
     slots = nails.compute_slots(monday, 45, [])
-    assert slots[0]["start"] == "08:00"
+    # Le lundi ouvre à 09:00 : un jour futur propose tous ses créneaux.
+    assert slots[0]["start"] == "09:00"
 
 
 def test_status_sans_notes_ni_coordonnees(client):
