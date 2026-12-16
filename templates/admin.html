@@ -32,6 +32,12 @@
       </div>
     </div>
 
+    {% if erreur == "conflit" %}
+    <div style="background:#fdecea;border:1px solid #b02a37;color:#b02a37;padding:12px;border-radius:10px;margin:12px 0;">
+      ⚠️ Ce créneau chevauche un rendez-vous ou un blocage existant : rien n'a été ajouté. Choisissez un autre horaire.
+    </div>
+    {% endif %}
+
     <div class="cards">
       <div class="card">
         <div>CA du jour ({{ today_str }})</div>

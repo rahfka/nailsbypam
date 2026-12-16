@@ -241,22 +241,8 @@ def overlaps(start_a: time, end_a: time, start_b: time, end_b: time) -> bool:
     return start_a < end_b and end_a > start_b
 
 
-def get_available_slots(date_str: str, duration_min: int):
-    try:
-        target_date = datetime.strptime(date_str, "%Y-%m-%d").date()
-    except ValueError:
-        return []
-
-    weekday = target_date.weekday()
-    if weekday not in OPENING_HOURS:
-        return []
-
-    open_t, close_t = OPENING_HOURS[weekday]
-    open_dt = datetime.combine(target_date, open_t)
-    close_dt = datetime.combine(target_date, close_t)
-
-    conn = get_db_connection()
-    cur = conn.cursor()
+def fetch_busy_intervals(cur, date_str: str, target_date) -> list:
+    """Intervalles occupés d'une journée (RDV confirmés + blocages), via un curseur ouvert."""
     ph = "%s" if use_postgres() else "?"
 
     cur.execute(
@@ -271,9 +257,6 @@ def get_available_slots(date_str: str, duration_min: int):
     )
     blocked_rows = cur.fetchall()
 
-    cur.close()
-    conn.close()
-
     busy_intervals = []
     for r in booked_rows:
         b_start = parse_hm(r["start_time"])
@@ -282,6 +265,19 @@ def get_available_slots(date_str: str, duration_min: int):
 
     for r in blocked_rows:
         busy_intervals.append((parse_hm(r["start_time"]), parse_hm(r["end_time"])))
+
+    return busy_intervals
+
+
+def compute_slots(target_date, duration_min: int, busy_intervals: list) -> list:
+    """Créneaux libres d'une journée à partir des intervalles occupés (fonction pure)."""
+    weekday = target_date.weekday()
+    if weekday not in OPENING_HOURS:
+        return []
+
+    open_t, close_t = OPENING_HOURS[weekday]
+    open_dt = datetime.combine(target_date, open_t)
+    close_dt = datetime.combine(target_date, close_t)
 
     slots = []
     candidate_dt = open_dt
@@ -312,6 +308,98 @@ def get_available_slots(date_str: str, duration_min: int):
         candidate_dt += step
 
     return slots
+
+
+def get_available_slots(date_str: str, duration_min: int):
+    try:
+        target_date = datetime.strptime(date_str, "%Y-%m-%d").date()
+    except ValueError:
+        return []
+
+    conn = get_db_connection()
+    cur = conn.cursor()
+    busy_intervals = fetch_busy_intervals(cur, date_str, target_date)
+    cur.close()
+    conn.close()
+
+    return compute_slots(target_date, duration_min, busy_intervals)
+
+
+def create_appointment(
+    service: dict,
+    appt_date: str,
+    start_time_str: str,
+    client_name: str,
+    client_phone: str,
+    client_email: str,
+    notes: str,
+    source: str,
+) -> tuple[bool, str | None]:
+    """Crée un rendez-vous sans risque de double réservation.
+
+    La vérification du créneau et l'insertion se font dans la même
+    transaction, verrouillée par journée : deux demandes simultanées pour le
+    même créneau ne peuvent pas réussir toutes les deux (l'ancien code
+    vérifiait puis insérait en deux temps, avec une fenêtre de course).
+
+    Renvoie (True, heure_de_fin) si le RDV est créé, (False, None) si le
+    créneau est indisponible ou en conflit.
+    """
+    try:
+        target_date = datetime.strptime(appt_date, "%Y-%m-%d").date()
+    except ValueError:
+        return False, None
+
+    conn = get_db_connection()
+    cur = conn.cursor()
+    ph = "%s" if use_postgres() else "?"
+    try:
+        if use_postgres():
+            # Verrou consultatif par journée, libéré en fin de transaction.
+            cur.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", (f"nailsbypam-{appt_date}",))
+        else:
+            # SQLite : BEGIN IMMEDIATE sérialise les écrivains.
+            conn.isolation_level = None
+            cur.execute("BEGIN IMMEDIATE")
+
+        busy_intervals = fetch_busy_intervals(cur, appt_date, target_date)
+        valid_starts = {s["start"]: s["end"] for s in compute_slots(target_date, service["duration"], busy_intervals)}
+        if start_time_str not in valid_starts:
+            conn.rollback()
+            return False, None
+
+        end_time_str = valid_starts[start_time_str]
+        now_str = datetime.now().isoformat(timespec="seconds")
+        cur.execute(
+            f"""
+            INSERT INTO appointments
+            (client_name, client_phone, client_email, notes, service_id, service_name, price, duration, appt_date, start_time, end_time, status, source, created_at)
+            VALUES ({ph}, {ph}, {ph}, {ph}, {ph}, {ph}, {ph}, {ph}, {ph}, {ph}, {ph}, 'confirmed', {ph}, {ph})
+            """,
+            (
+                client_name,
+                client_phone,
+                client_email,
+                notes,
+                service["id"],
+                service["name"],
+                service["price"],
+                service["duration"],
+                appt_date,
+                start_time_str,
+                end_time_str,
+                source,
+                now_str,
+            ),
+        )
+        conn.commit()
+        return True, end_time_str
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        cur.close()
+        conn.close()
 
 
 def admin_required(f):
@@ -428,42 +516,11 @@ def book():
     if not service or not appt_date or not start_time_str or not client_name or not client_phone:
         return jsonify({"ok": False, "error": "Merci de remplir tous les champs obligatoires."}), 400
 
-    available = get_available_slots(appt_date, service["duration"])
-    valid_starts = {s["start"]: s["end"] for s in available}
-    if start_time_str not in valid_starts:
-        return jsonify({"ok": False, "error": "Ce créneau n'est plus disponible, choisissez-en un autre."}), 409
-
-    end_time_str = valid_starts[start_time_str]
-    now_str = datetime.now().isoformat(timespec="seconds")
-
-    conn = get_db_connection()
-    cur = conn.cursor()
-    ph = "%s" if use_postgres() else "?"
-
-    cur.execute(
-        f"""
-        INSERT INTO appointments
-        (client_name, client_phone, client_email, notes, service_id, service_name, price, duration, appt_date, start_time, end_time, status, source, created_at)
-        VALUES ({ph}, {ph}, {ph}, {ph}, {ph}, {ph}, {ph}, {ph}, {ph}, {ph}, {ph}, 'confirmed', 'web', {ph})
-        """,
-        (
-            client_name,
-            client_phone,
-            client_email,
-            notes,
-            service["id"],
-            service["name"],
-            service["price"],
-            service["duration"],
-            appt_date,
-            start_time_str,
-            end_time_str,
-            now_str,
-        ),
+    created, end_time_str = create_appointment(
+        service, appt_date, start_time_str, client_name, client_phone, client_email, notes, "web"
     )
-    conn.commit()
-    cur.close()
-    conn.close()
+    if not created:
+        return jsonify({"ok": False, "error": "Ce créneau n'est plus disponible, choisissez-en un autre."}), 409
 
     telegram_msg = (
         f"Nouveau RDV Nailsbypam !\n"
@@ -586,6 +643,7 @@ def admin_dashboard():
         ca_today=ca_today,
         ca_month=ca_month,
         today_str=today_str,
+        erreur=request.args.get("erreur", ""),
     )
 
 
@@ -601,36 +659,19 @@ def admin_add_appointment():
     notes = (request.form.get("notes") or request.form.get("client_notes") or "").strip()[:500]
 
     if service and appt_date and start_time_str and client_name:
-        start_dt = datetime.combine(datetime.strptime(appt_date, "%Y-%m-%d").date(), parse_hm(start_time_str))
-        end_time_str = (start_dt + timedelta(minutes=service["duration"])).strftime("%H:%M")
-        now_str = datetime.now().isoformat(timespec="seconds")
-
-        conn = get_db_connection()
-        cur = conn.cursor()
-        ph = "%s" if use_postgres() else "?"
-        cur.execute(
-            f"""
-            INSERT INTO appointments
-            (client_name, client_phone, client_email, notes, service_id, service_name, price, duration, appt_date, start_time, end_time, status, source, created_at)
-            VALUES ({ph}, {ph}, '', {ph}, {ph}, {ph}, {ph}, {ph}, {ph}, {ph}, {ph}, 'confirmed', 'admin', {ph})
-            """,
-            (
-                client_name,
-                client_phone or "N/A",
-                notes,
-                service["id"],
-                service["name"],
-                service["price"],
-                service["duration"],
-                appt_date,
-                start_time_str,
-                end_time_str,
-                now_str,
-            ),
+        created, end_time_str = create_appointment(
+            service, appt_date, start_time_str, client_name, client_phone or "N/A", "", notes, "admin"
         )
-        conn.commit()
-        cur.close()
-        conn.close()
+        if not created:
+            # Conflit avec un RDV ou un blocage existant : rien n'est ajouté,
+            # l'admin est prévenue par la bannière du tableau de bord.
+            report_to_brainbot(
+                "appointment_conflict_admin",
+                f"Ajout admin refusé (conflit de créneau) : {service['name']} le {appt_date} à {start_time_str} pour {client_name}.",
+                status="warning",
+                details={"source": "admin", "appt_date": appt_date, "start_time": start_time_str},
+            )
+            return redirect(url_for("admin_dashboard", erreur="conflit"))
 
         report_to_brainbot(
             "appointment_created_admin",
