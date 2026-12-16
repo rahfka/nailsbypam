@@ -1,3 +1,4 @@
+import hmac
 import os
 import sqlite3
 import threading
@@ -7,9 +8,25 @@ from flask import Flask, render_template, request, redirect, url_for, session, j
 import requests
 
 app = Flask(__name__)
-app.secret_key = os.environ.get("SECRET_KEY", "dev-secret-change-in-prod")
 
-ADMIN_PASSWORD = os.environ.get("ADMIN_PASSWORD", "pam2026")
+# Fail-closed : aucun secret de secours codé en dur. Sans SECRET_KEY, une clé
+# éphémère est générée au démarrage (les sessions se réinitialisent à chaque
+# redéploiement, mais aucun cookie ne peut être forgé avec une clé publique).
+_secret_key = os.environ.get("SECRET_KEY", "").strip()
+if not _secret_key:
+    print("[Sécurité] SECRET_KEY absent : clé de session éphémère générée. Définissez SECRET_KEY sur le serveur.")
+    _secret_key = os.urandom(32).hex()
+app.secret_key = _secret_key
+app.config.update(
+    SESSION_COOKIE_HTTPONLY=True,
+    SESSION_COOKIE_SECURE=True,
+    SESSION_COOKIE_SAMESITE="Lax",
+    PERMANENT_SESSION_LIFETIME=timedelta(hours=12),
+)
+
+# Sans ADMIN_PASSWORD, la connexion admin est désactivée (pas de mot de passe
+# par défaut devinable).
+ADMIN_PASSWORD = os.environ.get("ADMIN_PASSWORD", "")
 DATABASE_URL = os.environ.get("DATABASE_URL", "").strip()
 TELEGRAM_BOT_TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
 TELEGRAM_CHAT_ID = os.environ.get("TELEGRAM_CHAT_ID", "").strip()
@@ -161,13 +178,16 @@ def _brainbot_headers() -> dict:
 
 
 def _check_orchestrator_secret() -> bool:
+    # Fail-closed : sans secret configuré, l'endpoint reste fermé. L'ancien
+    # comportement (ouvert si ORCHESTRATOR_SECRET absent) exposait noms de
+    # clientes, notes et revenus à quiconque connaissait l'URL.
     if not ORCHESTRATOR_SECRET:
-        return True
+        return False
     auth = request.headers.get("Authorization", "")
     token = auth[7:].strip() if auth.lower().startswith("bearer ") else ""
     if not token:
         token = request.headers.get("X-Orchestrator-Secret", "").strip()
-    return token == ORCHESTRATOR_SECRET
+    return hmac.compare_digest(token, ORCHESTRATOR_SECRET)
 
 
 def report_to_brainbot(event_type: str, summary: str, status: str = "ok", details: dict | None = None):
@@ -478,14 +498,49 @@ def book():
     })
 
 
+# Anti-force-brute sur la connexion admin : 5 échecs par adresse IP et par
+# fenêtre de 5 minutes, puis blocage temporaire. En mémoire (un seul worker
+# gunicorn) : suffisant pour une app mono-instance.
+_LOGIN_FAILURES: dict[str, list[datetime]] = {}
+_LOGIN_MAX_FAILURES = 5
+_LOGIN_WINDOW = timedelta(minutes=5)
+
+
+def _login_blocked(ip: str) -> bool:
+    now = datetime.now(timezone.utc)
+    recent = [t for t in _LOGIN_FAILURES.get(ip, []) if now - t < _LOGIN_WINDOW]
+    _LOGIN_FAILURES[ip] = recent
+    return len(recent) >= _LOGIN_MAX_FAILURES
+
+
+def _record_login_failure(ip: str) -> None:
+    _LOGIN_FAILURES.setdefault(ip, []).append(datetime.now(timezone.utc))
+
+
+@app.route("/healthz")
+def healthz():
+    """Sonde légère pour le maintien en éveil (cron-job) : aucun accès base."""
+    return jsonify({"ok": True})
+
+
 @app.route("/admin/login", methods=["GET", "POST"])
 def admin_login():
     error = None
     if request.method == "POST":
+        if not ADMIN_PASSWORD:
+            error = "Connexion admin non configurée sur le serveur (ADMIN_PASSWORD manquant)."
+            return render_template("admin_login.html", error=error), 503
+        ip = request.remote_addr or "inconnue"
+        if _login_blocked(ip):
+            error = "Trop de tentatives. Réessayez dans quelques minutes."
+            return render_template("admin_login.html", error=error), 429
         pwd = request.form.get("password", "")
-        if pwd == ADMIN_PASSWORD:
+        if hmac.compare_digest(pwd, ADMIN_PASSWORD):
+            _LOGIN_FAILURES.pop(ip, None)
+            session.permanent = True
             session["is_admin"] = True
             return redirect(url_for("admin_dashboard"))
+        _record_login_failure(ip)
         error = "Mot de passe incorrect."
     return render_template("admin_login.html", error=error)
 
@@ -667,19 +722,6 @@ def admin_unblock_slot(block_id):
     return redirect(url_for("admin_dashboard"))
 
 
-@app.route("/debug-paths")
-@admin_required
-def debug_paths():
-    base_dir = os.path.dirname(os.path.abspath(__file__))
-    tpl_dir = os.path.join(base_dir, "templates")
-    return jsonify({
-        "base_dir": base_dir,
-        "exists_templates_dir": os.path.isdir(tpl_dir),
-        "templates_files": os.listdir(tpl_dir) if os.path.isdir(tpl_dir) else [],
-        "root_files": os.listdir(base_dir),
-    })
-
-
 try:
     init_db()
     if not os.environ.get("GUNICORN_WORKER_SKIP_STARTUP_REPORT"):
@@ -688,4 +730,4 @@ except Exception as exc:
     report_to_brainbot("app_init_error", f"Erreur initialisation DB Nailsbypam : {exc}", status="error")
 
 if __name__ == "__main__":
-    app.run(host="0.0.0.0", port=int(os.environ.get("PORT", 5000)), debug=True)
+    app.run(host="0.0.0.0", port=int(os.environ.get("PORT", 5000)), debug=False)
