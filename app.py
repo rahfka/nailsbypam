@@ -199,6 +199,53 @@ def _check_orchestrator_secret() -> bool:
     return hmac.compare_digest(token, ORCHESTRATOR_SECRET)
 
 
+def _today_snapshot() -> dict:
+    """Instantané du jour pour l'affichage brainbot (sans données clientes)."""
+    try:
+        today_str = _paris_now().strftime("%Y-%m-%d")
+        month_prefix = _paris_now().strftime("%Y-%m")
+        conn = get_db_connection()
+        cur = conn.cursor()
+        ph = "%s" if use_postgres() else "?"
+        cur.execute(
+            f"SELECT COUNT(*) AS n, COALESCE(SUM(price), 0) AS ca FROM appointments "
+            f"WHERE status = 'confirmed' AND appt_date = {ph}",
+            (today_str,),
+        )
+        row_today = cur.fetchone()
+        cur.execute(
+            f"SELECT COALESCE(SUM(price), 0) AS ca FROM appointments "
+            f"WHERE status = 'confirmed' AND appt_date LIKE {ph}",
+            (f"{month_prefix}%",),
+        )
+        row_month = cur.fetchone()
+        cur.execute(
+            f"SELECT appt_date, start_time, service_name FROM appointments "
+            f"WHERE status = 'confirmed' AND appt_date >= {ph} "
+            f"ORDER BY appt_date ASC, start_time ASC LIMIT 1",
+            (today_str,),
+        )
+        nxt = cur.fetchone()
+        cur.close()
+        conn.close()
+        return {
+            "appointments_today": int(row_today["n"]),
+            "ca_today_eur": int(row_today["ca"]),
+            "ca_month_eur": int(row_month["ca"]),
+            "next_appointment": (
+                {
+                    "date": str(nxt["appt_date"]),
+                    "start": str(nxt["start_time"]),
+                    "service": nxt["service_name"],
+                }
+                if nxt
+                else None
+            ),
+        }
+    except Exception:
+        return {}
+
+
 def report_to_brainbot(event_type: str, summary: str, status: str = "ok", details: dict | None = None):
     """Envoie un événement en arrière-plan vers BrainBot sans bloquer l'utilisateur."""
     if not BRAINBOT_URL:
@@ -582,6 +629,7 @@ def book():
             "end_time": end_time_str,
             "client_name": client_name,
             "notes": notes,
+            "snapshot": _today_snapshot(),
         },
     )
 
@@ -721,6 +769,7 @@ def admin_add_appointment():
                 "start_time": start_time_str,
                 "client_name": client_name,
                 "notes": notes,
+                "snapshot": _today_snapshot(),
             },
         )
 
