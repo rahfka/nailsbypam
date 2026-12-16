@@ -4,6 +4,15 @@ import sqlite3
 import threading
 from datetime import datetime, timedelta, time, timezone
 from functools import wraps
+from zoneinfo import ZoneInfo
+
+# L'activité est à Paris : toutes les dates « du jour » et les créneaux
+# passés se jugent à l'heure de Paris, pas à l'heure UTC du serveur.
+PARIS_TZ = ZoneInfo("Europe/Paris")
+
+
+def _paris_now() -> datetime:
+    return datetime.now(PARIS_TZ)
 from flask import Flask, render_template, request, redirect, url_for, session, jsonify
 import requests
 
@@ -283,6 +292,13 @@ def compute_slots(target_date, duration_min: int, busy_intervals: list) -> list:
     candidate_dt = open_dt
     step = timedelta(minutes=15)
 
+    # Pour aujourd'hui, les créneaux déjà passés (heure de Paris) ne sont
+    # plus proposés ni réservables.
+    paris_now = _paris_now()
+    earliest_start = None
+    if target_date == paris_now.date():
+        earliest_start = paris_now.replace(tzinfo=None)
+
     while True:
         finish_with_buffer_dt = candidate_dt + timedelta(minutes=duration_min + BUFFER_MINUTES)
         service_end_dt = candidate_dt + timedelta(minutes=duration_min)
@@ -294,10 +310,13 @@ def compute_slots(target_date, duration_min: int, busy_intervals: list) -> list:
         cand_end = finish_with_buffer_dt.time()
 
         is_free = True
-        for b_start, b_end in busy_intervals:
-            if overlaps(cand_start, cand_end, b_start, b_end):
-                is_free = False
-                break
+        if earliest_start is not None and candidate_dt <= earliest_start:
+            is_free = False
+        else:
+            for b_start, b_end in busy_intervals:
+                if overlaps(cand_start, cand_end, b_start, b_end):
+                    is_free = False
+                    break
 
         if is_free:
             slots.append({
@@ -369,7 +388,7 @@ def create_appointment(
             return False, None
 
         end_time_str = valid_starts[start_time_str]
-        now_str = datetime.now().isoformat(timespec="seconds")
+        now_str = _paris_now().isoformat(timespec="seconds")
         cur.execute(
             f"""
             INSERT INTO appointments
@@ -424,27 +443,44 @@ def brainbot_status():
         return jsonify({"ok": False, "error": "Unauthorized"}), 401
 
     try:
+        today_str = _paris_now().strftime("%Y-%m-%d")
+        month_prefix = _paris_now().strftime("%Y-%m")
+
+        # Requêtes ciblées : l'endpoint ne charge plus toute la table et ne
+        # renvoie que les 10 prochains RDV, sans notes ni coordonnées.
         conn = get_db_connection()
         cur = conn.cursor()
-        cur.execute("SELECT * FROM appointments ORDER BY appt_date ASC, start_time ASC")
-        appointments = [dict(r) for r in cur.fetchall()]
-        cur.execute("SELECT * FROM blocked_slots ORDER BY block_date ASC, start_time ASC")
-        blocked = [dict(r) for r in cur.fetchall()]
+        ph = "%s" if use_postgres() else "?"
+
+        cur.execute(
+            f"SELECT COUNT(*) AS n, COALESCE(SUM(price), 0) AS ca FROM appointments "
+            f"WHERE status = 'confirmed' AND appt_date = {ph}",
+            (today_str,),
+        )
+        row_today = cur.fetchone()
+        cur.execute(
+            f"SELECT COUNT(*) AS n, COALESCE(SUM(price), 0) AS ca FROM appointments "
+            f"WHERE status = 'confirmed' AND appt_date LIKE {ph}",
+            (f"{month_prefix}%",),
+        )
+        row_month = cur.fetchone()
+        cur.execute("SELECT COUNT(*) AS n FROM appointments WHERE status = 'confirmed'")
+        confirmed_total = cur.fetchone()["n"]
+        cur.execute("SELECT COUNT(*) AS n FROM blocked_slots")
+        blocked_count = cur.fetchone()["n"]
+        cur.execute(
+            f"SELECT appt_date, start_time, end_time, service_name, price, client_name, source "
+            f"FROM appointments WHERE status = 'confirmed' AND appt_date >= {ph} "
+            f"ORDER BY appt_date ASC, start_time ASC LIMIT 10",
+            (today_str,),
+        )
+        upcoming_appts = [dict(r) for r in cur.fetchall()]
         cur.close()
         conn.close()
 
-        today_str = datetime.now().strftime("%Y-%m-%d")
-        month_prefix = datetime.now().strftime("%Y-%m")
-
-        confirmed = [a for a in appointments if a.get("status") == "confirmed"]
-        today_appts = [a for a in confirmed if str(a.get("appt_date", "")) == today_str]
-        upcoming_appts = [a for a in confirmed if str(a.get("appt_date", "")) >= today_str][:10]
-
-        ca_today = sum(int(a.get("price", 0) or 0) for a in today_appts)
-        ca_month = sum(
-            int(a.get("price", 0) or 0) for a in confirmed
-            if str(a.get("appt_date", "")).startswith(month_prefix)
-        )
+        appointments_today = int(row_today["n"])
+        ca_today = int(row_today["ca"])
+        ca_month = int(row_month["ca"])
 
         executed_commands = []
         if BRAINBOT_URL:
@@ -465,9 +501,9 @@ def brainbot_status():
             "db_backend": "postgres" if use_postgres() else "sqlite",
             "today": today_str,
             "stats": {
-                "confirmed_total": len(confirmed),
-                "appointments_today": len(today_appts),
-                "blocked_slots_count": len(blocked),
+                "confirmed_total": confirmed_total,
+                "appointments_today": appointments_today,
+                "blocked_slots_count": blocked_count,
                 "ca_today_eur": ca_today,
                 "ca_month_eur": ca_month,
             },
@@ -479,7 +515,6 @@ def brainbot_status():
                     "service": a.get("service_name"),
                     "price": a.get("price"),
                     "client": a.get("client_name"),
-                    "notes": a.get("notes") or "",
                     "source": a.get("source"),
                 }
                 for a in upcoming_appts
@@ -487,7 +522,9 @@ def brainbot_status():
             "executed_commands": executed_commands,
         })
     except Exception as exc:
-        return jsonify({"ok": False, "status": "error", "error": str(exc)}), 500
+        # Le détail reste dans les logs serveur, pas dans la réponse.
+        print(f"[status] erreur interne : {exc!r}")
+        return jsonify({"ok": False, "status": "error", "error": "Erreur interne"}), 500
 
 
 @app.route("/api/slots")
@@ -623,8 +660,8 @@ def admin_dashboard():
     cur.close()
     conn.close()
 
-    today_str = datetime.now().strftime("%Y-%m-%d")
-    month_prefix = datetime.now().strftime("%Y-%m")
+    today_str = _paris_now().strftime("%Y-%m-%d")
+    month_prefix = _paris_now().strftime("%Y-%m")
 
     ca_today = sum(
         a["price"] for a in appointments
