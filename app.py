@@ -44,6 +44,7 @@ TELEGRAM_CHAT_ID = os.environ.get("TELEGRAM_CHAT_ID", "").strip()
 BRAINBOT_URL = os.environ.get("BRAINBOT_URL", "").strip().rstrip("/")
 ORCHESTRATOR_SECRET = os.environ.get("ORCHESTRATOR_SECRET", "").strip()
 BRAINBOT_BOT_KEY = os.environ.get("BRAINBOT_BOT_KEY", "nailsbypam").strip()
+BRAINBOT_BOT_TOKEN = os.environ.get("BRAINBOT_BOT_TOKEN", "").strip()
 
 BUFFER_MINUTES = 5
 
@@ -180,6 +181,11 @@ def init_db():
 
 def _brainbot_headers() -> dict:
     headers = {"Content-Type": "application/json", "Accept": "application/json"}
+    if BRAINBOT_BOT_TOKEN:
+        # Token par bot : brainbot l'accepte sur les événements et
+        # commandes du bot nailsbypam (moindre privilège que le secret
+        # partagé, conservé pendant la transition).
+        headers["X-Bot-Token"] = BRAINBOT_BOT_TOKEN
     if ORCHESTRATOR_SECRET:
         headers["Authorization"] = f"Bearer {ORCHESTRATOR_SECRET}"
         headers["X-Orchestrator-Secret"] = ORCHESTRATOR_SECRET
