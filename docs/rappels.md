@@ -32,7 +32,10 @@ jobs:
             -H "X-Bot-Token: ${{ secrets.BRAINBOT_BOT_TOKEN }}"
 ```
 
-Le secret `BRAINBOT_BOT_TOKEN` existe déjà dans le dépôt (même valeur que
-la variable Render du même nom). L'endpoint accepte aussi le secret
+Le workflow utilise le secret GitHub `BRAINBOT_BOT_TOKEN` du dépôt
+(même valeur que
+la variable Render du même nom — à créer dans Settings →
+Secrets and variables → Actions s'il n'existe pas encore).
+L'endpoint accepte aussi le secret
 orchestrateur. En secours, l'admin a un bouton « Envoyer les rappels de
 demain ».
