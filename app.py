@@ -43,13 +43,18 @@ TELEGRAM_BOT_TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
 TELEGRAM_CHAT_ID = os.environ.get("TELEGRAM_CHAT_ID", "").strip()
 
 # Envoi d'emails aux clientes (confirmation + rappel J-1). Sans configuration
-# SMTP complète, aucun email n'est envoyé (l'app continue de fonctionner,
+# d'envoi complète, aucun email n'est envoyé (l'app continue de fonctionner,
 # l'alerte Telegram reste le canal de l'esthéticienne).
+# Voie principale : API HTTPS Resend (RESEND_API_KEY) — les web services
+# Render gratuits bloquent le SMTP sortant (ports 25/465/587, doc Render
+# « Outbound Connection Limits »), l'API HTTPS passe en 443.
+# Le SMTP reste un repli (développement local, hébergeur sans blocage).
+RESEND_API_KEY = os.environ.get("RESEND_API_KEY", "").strip()
 SMTP_HOST = os.environ.get("SMTP_HOST", "").strip()
 SMTP_PORT = int(os.environ.get("SMTP_PORT", "587") or "587")
 SMTP_USER = os.environ.get("SMTP_USER", "").strip()
 SMTP_PASSWORD = os.environ.get("SMTP_PASSWORD", "")
-MAIL_FROM = os.environ.get("MAIL_FROM", "").strip() or SMTP_USER
+MAIL_FROM = os.environ.get("MAIL_FROM", "").strip() or SMTP_USER or "contact@nailsbypam.fr"
 
 # Orchestration BrainBot
 BRAINBOT_URL = os.environ.get("BRAINBOT_URL", "").strip().rstrip("/")
@@ -326,30 +331,56 @@ def smtp_configured() -> bool:
     return bool(SMTP_HOST and SMTP_USER and SMTP_PASSWORD and MAIL_FROM)
 
 
+def email_configured() -> bool:
+    return bool((RESEND_API_KEY and MAIL_FROM) or smtp_configured())
+
+
+def _send_via_resend(to_addr: str, subject: str, body: str) -> bool:
+    """Envoi par l'API HTTPS Resend (port 443, non bloqué sur Render
+    gratuit). L'expéditeur reste MAIL_FROM ; les réponses des clientes
+    arrivent dans la boîte de l'hébergeur (MX inchangé)."""
+    resp = requests.post(
+        "https://api.resend.com/emails",
+        headers={"Authorization": f"Bearer {RESEND_API_KEY}"},
+        json={
+            "from": f"Nailsbypam <{MAIL_FROM}>",
+            "to": [to_addr],
+            "subject": subject,
+            "text": body,
+            "reply_to": MAIL_FROM,
+        },
+        timeout=10,
+    )
+    if resp.status_code in (200, 201):
+        return True
+    print(f"[Email] Resend a refusé l'envoi à {to_addr} : "
+          f"HTTP {resp.status_code} {resp.text[:200]}")
+    return False
+
+
+def _send_via_smtp(to_addr: str, subject: str, body: str) -> bool:
+    msg = EmailMessage()
+    msg["From"] = f"Nailsbypam <{MAIL_FROM}>"
+    msg["To"] = to_addr
+    msg["Subject"] = subject
+    msg.set_content(body)
+    with smtplib.SMTP(SMTP_HOST, SMTP_PORT, timeout=10) as server:
+        server.starttls()
+        server.login(SMTP_USER, SMTP_PASSWORD)
+        server.send_message(msg)
+    return True
+
+
 def send_client_email(to_addr: str, subject: str, body: str) -> bool:
-    """Envoie un email à une cliente. Ne lève jamais : sans SMTP configuré
+    """Envoie un email à une cliente. Ne lève jamais : sans envoi configuré
     ou en cas d'échec, renvoie False et l'app continue normalement."""
     to_addr = (to_addr or "").strip()
-    if not to_addr or "@" not in to_addr or not smtp_configured():
+    if not to_addr or "@" not in to_addr or not email_configured():
         return False
     try:
-        msg = EmailMessage()
-        msg["From"] = f"Nailsbypam <{MAIL_FROM}>"
-        msg["To"] = to_addr
-        msg["Subject"] = subject
-        msg.set_content(body)
-        if SMTP_PORT == 465:
-            # Port 465 : SSL direct (certains hébergeurs n'acceptent pas
-            # STARTTLS sur 587 depuis l'extérieur).
-            with smtplib.SMTP_SSL(SMTP_HOST, SMTP_PORT, timeout=20) as server:
-                server.login(SMTP_USER, SMTP_PASSWORD)
-                server.send_message(msg)
-        else:
-            with smtplib.SMTP(SMTP_HOST, SMTP_PORT, timeout=20) as server:
-                server.starttls()
-                server.login(SMTP_USER, SMTP_PASSWORD)
-                server.send_message(msg)
-        return True
+        if RESEND_API_KEY:
+            return _send_via_resend(to_addr, subject, body)
+        return _send_via_smtp(to_addr, subject, body)
     except Exception as e:
         print(f"[Email] Échec d'envoi à {to_addr} : {e}")
         return False
@@ -378,8 +409,8 @@ def send_confirmation_email(service: dict, appt_date: str, start_time: str,
 def send_due_reminders() -> dict:
     """Envoie le rappel J-1 aux clientes dont le RDV est demain (heure de
     Paris), une seule fois par rendez-vous (reminder_sent_at)."""
-    if not smtp_configured():
-        return {"sent": 0, "skipped": 0, "reason": "smtp_non_configure"}
+    if not email_configured():
+        return {"sent": 0, "skipped": 0, "reason": "email_non_configure"}
     demain = (_paris_now().date() + timedelta(days=1)).isoformat()
     conn = get_db_connection()
     cur = conn.cursor()
