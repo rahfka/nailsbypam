@@ -5,13 +5,20 @@
   immédiat (prestation, prix, date en français, horaires).
 - Rappel la veille : `send_due_reminders()` envoie aux RDV confirmés de
   demain, une seule fois par RDV (colonne `reminder_sent_at`).
-- Sans configuration SMTP, aucun email n'est envoyé et l'app fonctionne
+- Sans configuration d'envoi, aucun email n'est envoyé et l'app fonctionne
   comme avant (alerte Telegram inchangée).
 
 ## Configuration (variables d'environnement Render, service nailsbypam-w5yg)
-- `SMTP_HOST`, `SMTP_PORT` (587), `SMTP_USER`, `SMTP_PASSWORD`, `MAIL_FROM`
-  (optionnel, défaut = SMTP_USER). Fournisseur au choix : la messagerie
-  de l'hébergeur ou un service gratuit type Resend (SMTP).
+- Voie principale : `RESEND_API_KEY` (API HTTPS Resend, plan gratuit
+  100 emails/jour) et `MAIL_FROM` (défaut `contact@nailsbypam.fr`).
+  Les web services Render gratuits bloquent le SMTP sortant (ports
+  25/465/587) : l'envoi direct par la boîte de l'hébergeur en SMTP
+  échouerait en timeout depuis Render. Avec Resend, l'expéditeur reste
+  `contact@nailsbypam.fr` (domaine vérifié chez Resend) et les réponses
+  des clientes arrivent dans la boîte de l'hébergeur (MX inchangé).
+- Repli SMTP (hors Render gratuit) : `SMTP_HOST`, `SMTP_PORT` (587),
+  `SMTP_USER`, `SMTP_PASSWORD`. Si `RESEND_API_KEY` est présent, il est
+  prioritaire.
 
 ## Déclenchement quotidien du rappel
 Créer le fichier `.github/workflows/rappels.yml` dans le dépôt :
@@ -32,10 +39,7 @@ jobs:
             -H "X-Bot-Token: ${{ secrets.BRAINBOT_BOT_TOKEN }}"
 ```
 
-Le workflow utilise le secret GitHub `BRAINBOT_BOT_TOKEN` du dépôt
-(même valeur que
-la variable Render du même nom — à créer dans Settings →
-Secrets and variables → Actions s'il n'existe pas encore).
-L'endpoint accepte aussi le secret
+Le secret `BRAINBOT_BOT_TOKEN` existe déjà dans le dépôt (même valeur que
+la variable Render du même nom). L'endpoint accepte aussi le secret
 orchestrateur. En secours, l'admin a un bouton « Envoyer les rappels de
 demain ».

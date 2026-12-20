@@ -1,5 +1,6 @@
-"""Confirmation + rappel J-1 : envoi seulement si SMTP configuré et email
-présent, rappel idempotent, endpoint protégé."""
+"""Confirmation + rappel J-1 : envoi seulement si un envoi est configuré
+(API Resend en priorité, SMTP en repli) et email présent, rappel
+idempotent, endpoint protégé."""
 from datetime import timedelta
 
 import pytest
@@ -37,12 +38,38 @@ class FakeSMTP:
 
 
 def _configure(monkeypatch):
+    monkeypatch.setattr(appmod, "RESEND_API_KEY", "")
     monkeypatch.setattr(appmod, "SMTP_HOST", "smtp.exemple.fr")
     monkeypatch.setattr(appmod, "SMTP_USER", "contact@nailsbypam.fr")
     monkeypatch.setattr(appmod, "SMTP_PASSWORD", "secret")
     monkeypatch.setattr(appmod, "MAIL_FROM", "contact@nailsbypam.fr")
     monkeypatch.setattr(appmod.smtplib, "SMTP", FakeSMTP)
     FakeSMTP.sent = []
+
+
+class FakeResponse:
+    def __init__(self, status_code=200, text="{}"):
+        self.status_code = status_code
+        self.text = text
+
+
+class FakeResend:
+    calls = []
+    status_code = 200
+
+    @classmethod
+    def post(cls, url, headers=None, json=None, timeout=None):
+        cls.calls.append({"url": url, "headers": headers, "json": json})
+        return FakeResponse(cls.status_code)
+
+
+def _configure_resend(monkeypatch):
+    monkeypatch.setattr(appmod, "RESEND_API_KEY", "re_test")
+    monkeypatch.setattr(appmod, "SMTP_HOST", "")
+    monkeypatch.setattr(appmod, "MAIL_FROM", "contact@nailsbypam.fr")
+    monkeypatch.setattr(appmod.requests, "post", FakeResend.post)
+    FakeResend.calls = []
+    FakeResend.status_code = 200
 
 
 def test_confirmation_envoyee_si_email(monkeypatch):
@@ -57,11 +84,43 @@ def test_confirmation_envoyee_si_email(monkeypatch):
     assert "Pose gel" in body
 
 
-def test_pas_d_envoi_sans_smtp(monkeypatch):
+def test_pas_d_envoi_sans_configuration(monkeypatch):
+    monkeypatch.setattr(appmod, "RESEND_API_KEY", "")
     monkeypatch.setattr(appmod, "SMTP_HOST", "")
     assert appmod.send_confirmation_email(
         {"name": "Pose gel", "price": 35}, "2026-12-21", "10:00", "11:00",
         "Camille", "camille@exemple.fr") is False
+
+
+def test_confirmation_via_resend(monkeypatch):
+    _configure_resend(monkeypatch)
+    ok = appmod.send_confirmation_email(
+        {"name": "Pose gel", "price": 35}, "2026-12-21", "10:00", "11:00",
+        "Camille Martin", "camille@exemple.fr")
+    assert ok is True
+    assert len(FakeResend.calls) == 1
+    call = FakeResend.calls[0]
+    assert call["url"] == "https://api.resend.com/emails"
+    assert call["headers"]["Authorization"] == "Bearer re_test"
+    assert call["json"]["from"] == "Nailsbypam <contact@nailsbypam.fr>"
+    assert call["json"]["to"] == ["camille@exemple.fr"]
+    assert call["json"]["reply_to"] == "contact@nailsbypam.fr"
+    assert "lundi 21 décembre 2026" in call["json"]["text"]
+
+
+def test_resend_prioritaire_sur_smtp(monkeypatch):
+    _configure(monkeypatch)
+    _configure_resend(monkeypatch)
+    monkeypatch.setattr(appmod, "SMTP_HOST", "smtp.exemple.fr")
+    assert appmod.send_client_email("camille@exemple.fr", "s", "c") is True
+    assert len(FakeResend.calls) == 1
+    assert FakeSMTP.sent == []
+
+
+def test_resend_refus_renvoie_false(monkeypatch):
+    _configure_resend(monkeypatch)
+    FakeResend.status_code = 422
+    assert appmod.send_client_email("camille@exemple.fr", "s", "c") is False
 
 
 def test_pas_d_envoi_sans_email(monkeypatch):
