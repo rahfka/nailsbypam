@@ -338,10 +338,17 @@ def send_client_email(to_addr: str, subject: str, body: str) -> bool:
         msg["To"] = to_addr
         msg["Subject"] = subject
         msg.set_content(body)
-        with smtplib.SMTP(SMTP_HOST, SMTP_PORT, timeout=10) as server:
-            server.starttls()
-            server.login(SMTP_USER, SMTP_PASSWORD)
-            server.send_message(msg)
+        if SMTP_PORT == 465:
+            # Port 465 : SSL direct (certains hébergeurs n'acceptent pas
+            # STARTTLS sur 587 depuis l'extérieur).
+            with smtplib.SMTP_SSL(SMTP_HOST, SMTP_PORT, timeout=20) as server:
+                server.login(SMTP_USER, SMTP_PASSWORD)
+                server.send_message(msg)
+        else:
+            with smtplib.SMTP(SMTP_HOST, SMTP_PORT, timeout=20) as server:
+                server.starttls()
+                server.login(SMTP_USER, SMTP_PASSWORD)
+                server.send_message(msg)
         return True
     except Exception as e:
         print(f"[Email] Échec d'envoi à {to_addr} : {e}")
