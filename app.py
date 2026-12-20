@@ -1,5 +1,7 @@
 import hmac
 import os
+import smtplib
+from email.message import EmailMessage
 import sqlite3
 import threading
 from datetime import datetime, timedelta, time, timezone
@@ -39,6 +41,15 @@ ADMIN_PASSWORD = os.environ.get("ADMIN_PASSWORD", "")
 DATABASE_URL = os.environ.get("DATABASE_URL", "").strip()
 TELEGRAM_BOT_TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
 TELEGRAM_CHAT_ID = os.environ.get("TELEGRAM_CHAT_ID", "").strip()
+
+# Envoi d'emails aux clientes (confirmation + rappel J-1). Sans configuration
+# SMTP complète, aucun email n'est envoyé (l'app continue de fonctionner,
+# l'alerte Telegram reste le canal de l'esthéticienne).
+SMTP_HOST = os.environ.get("SMTP_HOST", "").strip()
+SMTP_PORT = int(os.environ.get("SMTP_PORT", "587") or "587")
+SMTP_USER = os.environ.get("SMTP_USER", "").strip()
+SMTP_PASSWORD = os.environ.get("SMTP_PASSWORD", "")
+MAIL_FROM = os.environ.get("MAIL_FROM", "").strip() or SMTP_USER
 
 # Orchestration BrainBot
 BRAINBOT_URL = os.environ.get("BRAINBOT_URL", "").strip().rstrip("/")
@@ -131,6 +142,7 @@ def init_db():
                 );
             """)
             cur.execute("ALTER TABLE appointments ADD COLUMN IF NOT EXISTS notes TEXT DEFAULT '';")
+            cur.execute("ALTER TABLE appointments ADD COLUMN IF NOT EXISTS reminder_sent_at TEXT DEFAULT '';")
             cur.execute("""
                 CREATE TABLE IF NOT EXISTS blocked_slots (
                     id SERIAL PRIMARY KEY,
@@ -164,6 +176,8 @@ def init_db():
             cols = [row["name"] for row in cur.fetchall()]
             if "notes" not in cols:
                 cur.execute("ALTER TABLE appointments ADD COLUMN notes TEXT DEFAULT '';")
+            if "reminder_sent_at" not in cols:
+                cur.execute("ALTER TABLE appointments ADD COLUMN reminder_sent_at TEXT DEFAULT '';")
             cur.execute("""
                 CREATE TABLE IF NOT EXISTS blocked_slots (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -292,6 +306,112 @@ def send_telegram_alert(message: str):
         )
     except Exception:
         pass
+
+
+_JOURS_FR = ["lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche"]
+_MOIS_FR = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet",
+            "août", "septembre", "octobre", "novembre", "décembre"]
+
+
+def format_date_fr(date_str: str) -> str:
+    """« 2026-12-21 » -> « lundi 21 décembre 2026 » (texte d'origine si illisible)."""
+    try:
+        d = datetime.strptime(date_str, "%Y-%m-%d").date()
+    except (ValueError, TypeError):
+        return date_str
+    return f"{_JOURS_FR[d.weekday()]} {d.day} {_MOIS_FR[d.month - 1]} {d.year}"
+
+
+def smtp_configured() -> bool:
+    return bool(SMTP_HOST and SMTP_USER and SMTP_PASSWORD and MAIL_FROM)
+
+
+def send_client_email(to_addr: str, subject: str, body: str) -> bool:
+    """Envoie un email à une cliente. Ne lève jamais : sans SMTP configuré
+    ou en cas d'échec, renvoie False et l'app continue normalement."""
+    to_addr = (to_addr or "").strip()
+    if not to_addr or "@" not in to_addr or not smtp_configured():
+        return False
+    try:
+        msg = EmailMessage()
+        msg["From"] = f"Nailsbypam <{MAIL_FROM}>"
+        msg["To"] = to_addr
+        msg["Subject"] = subject
+        msg.set_content(body)
+        with smtplib.SMTP(SMTP_HOST, SMTP_PORT, timeout=10) as server:
+            server.starttls()
+            server.login(SMTP_USER, SMTP_PASSWORD)
+            server.send_message(msg)
+        return True
+    except Exception as e:
+        print(f"[Email] Échec d'envoi à {to_addr} : {e}")
+        return False
+
+
+def send_confirmation_email(service: dict, appt_date: str, start_time: str,
+                            end_time: str, client_name: str, client_email: str) -> bool:
+    prenom = (client_name or "").split(" ")[0] or "bonjour"
+    body = (
+        f"Bonjour {prenom},\n\n"
+        f"Votre rendez-vous est confirmé :\n"
+        f"- Prestation : {service['name']} ({service['price']} €)\n"
+        f"- Date : {format_date_fr(appt_date)}\n"
+        f"- Horaire : de {start_time} à {end_time}\n\n"
+        f"Un rappel vous sera envoyé la veille. En cas d'empêchement, "
+        f"merci de prévenir au plus tôt en répondant à cet email.\n\n"
+        f"À très vite,\nNailsbypam"
+    )
+    return send_client_email(
+        client_email,
+        f"Confirmation de votre rendez-vous du {format_date_fr(appt_date)}",
+        body,
+    )
+
+
+def send_due_reminders() -> dict:
+    """Envoie le rappel J-1 aux clientes dont le RDV est demain (heure de
+    Paris), une seule fois par rendez-vous (reminder_sent_at)."""
+    if not smtp_configured():
+        return {"sent": 0, "skipped": 0, "reason": "smtp_non_configure"}
+    demain = (_paris_now().date() + timedelta(days=1)).isoformat()
+    conn = get_db_connection()
+    cur = conn.cursor()
+    ph = "%s" if use_postgres() else "?"
+    cur.execute(
+        f"SELECT id, client_name, client_email, service_name, price, start_time, end_time "
+        f"FROM appointments WHERE appt_date = {ph} AND status = 'confirmed' "
+        f"AND client_email <> '' AND COALESCE(reminder_sent_at, '') = ''",
+        (demain,),
+    )
+    rows = cur.fetchall()
+    sent = 0
+    for row in rows:
+        if use_postgres():
+            appt_id, name, email, svc, price, start, end = (
+                row["id"], row["client_name"], row["client_email"], row["service_name"],
+                row["price"], row["start_time"], row["end_time"])
+        else:
+            appt_id, name, email, svc, price, start, end = (
+                row["id"], row["client_name"], row["client_email"], row["service_name"],
+                row["price"], row["start_time"], row["end_time"])
+        prenom = (name or "").split(" ")[0] or "bonjour"
+        body = (
+            f"Bonjour {prenom},\n\n"
+            f"Petit rappel : votre rendez-vous est demain, {format_date_fr(demain)}, "
+            f"de {start} à {end} ({svc}, {price} €).\n\n"
+            f"En cas d'empêchement, merci de prévenir au plus tôt en répondant "
+            f"à cet email.\n\nÀ demain,\nNailsbypam"
+        )
+        if send_client_email(email, f"Rappel : votre rendez-vous de demain {format_date_fr(demain)}", body):
+            cur.execute(
+                f"UPDATE appointments SET reminder_sent_at = {ph} WHERE id = {ph}",
+                (_paris_now().isoformat(), appt_id),
+            )
+            sent += 1
+    conn.commit()
+    cur.close()
+    conn.close()
+    return {"sent": sent, "skipped": len(rows) - sent, "date": demain}
 
 
 def parse_hm(hm_str: str) -> time:
@@ -621,6 +741,8 @@ def book():
     if notes:
         telegram_msg += f"\nNote : {notes}"
     send_telegram_alert(telegram_msg)
+    send_confirmation_email(service, appt_date, start_time_str, end_time_str,
+                            client_name, client_email)
 
     report_to_brainbot(
         "appointment_created",
@@ -663,6 +785,24 @@ def _login_blocked(ip: str) -> bool:
 
 def _record_login_failure(ip: str) -> None:
     _LOGIN_FAILURES.setdefault(ip, []).append(datetime.now(timezone.utc))
+
+
+@app.route("/api/reminders/run", methods=["POST"])
+def api_reminders_run():
+    """Déclenche l'envoi des rappels J-1 (appelé chaque jour par le
+    workflow GitHub « rappels »). Protégé comme /api/brainbot/status."""
+    token_ok = BRAINBOT_BOT_TOKEN and hmac.compare_digest(
+        request.headers.get("X-Bot-Token", ""), BRAINBOT_BOT_TOKEN)
+    if not (_check_orchestrator_secret() or token_ok):
+        return jsonify({"ok": False, "error": "unauthorized"}), 401
+    return jsonify({"ok": True, **send_due_reminders()})
+
+
+@app.route("/admin/send-reminders", methods=["POST"])
+@admin_required
+def admin_send_reminders():
+    result = send_due_reminders()
+    return jsonify({"ok": True, **result})
 
 
 @app.route("/healthz")
