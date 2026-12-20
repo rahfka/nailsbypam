@@ -68,6 +68,10 @@
       </div>
 
       <div class="panel">
+        <h3>Rappels clientes</h3>
+        <form method="post" action="/admin/send-reminders">
+          <button type="submit">Envoyer les rappels de demain</button>
+        </form>
         <h3>Bloquer un créneau</h3>
         <form method="post" action="/admin/block-slot">
           <input type="date" name="block_date" value="{{ today_str }}" required />
