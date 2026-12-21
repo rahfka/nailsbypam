@@ -531,9 +531,9 @@ def report_to_brainbot(message: str) -> None:
         return
     try:
         resp = requests.post(
-            f"{BRAINBOT_URL}/api/bots/{BRAINBOT_BOT_KEY}/report",
+            f"{BRAINBOT_URL}/api/report",
             headers=_brainbot_headers(),
-            json={"message": message},
+            json={"bot": BRAINBOT_BOT_KEY, "message": message},
             timeout=15,
         )
         print(f"[Brainbot] Rapport HTTP {resp.status_code}.")
