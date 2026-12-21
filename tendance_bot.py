@@ -420,55 +420,110 @@ def ensure_category() -> int | None:
     return None
 
 
-def upload_photo(query: str) -> int | None:
+def _upload_image_bytes(content: bytes, alt: str) -> int | None:
+    up = requests.post(
+        f"{WP_URL}/wp-json/wp/v2/media",
+        auth=wp_auth(),
+        headers={**WP_HEADERS,
+            "Content-Disposition": 'attachment; filename="tendance-beaute.jpg"',
+            "Content-Type": "image/jpeg",
+        },
+        data=content,
+        timeout=60,
+    )
+    if up.status_code not in (200, 201):
+        print(f"[Image] Upload WP HTTP {up.status_code}.")
+        return None
+    media_id = int(up.json()["id"])
+    requests.post(
+        f"{WP_URL}/wp-json/wp/v2/media/{media_id}",
+        auth=wp_auth(),
+        headers=WP_HEADERS,
+        json={"alt_text": alt, "title": alt},
+        timeout=20,
+    )
+    print(f"[Image] Média {media_id} téléversé ({alt}).")
+    return media_id
+
+
+def _photo_unsplash(query: str) -> int | None:
     key = fetch_brainbot_key("unsplash")
     if not key:
-        print("[Image] Pas de clé Unsplash, article sans image mise en avant.")
+        print("[Image] Pas de clé Unsplash disponible.")
         return None
-    try:
-        resp = requests.get(
-            "https://api.unsplash.com/search/photos",
-            params={"query": query, "per_page": 5, "orientation": "landscape"},
-            headers={"Authorization": f"Client-ID {key}"},
-            timeout=20,
-        )
-        if resp.status_code != 200:
-            print(f"[Image] Unsplash HTTP {resp.status_code}.")
-            return None
-        results = resp.json().get("results") or []
-        if not results:
-            print("[Image] Aucun résultat Unsplash.")
-            return None
-        photo = results[0]
-        img = requests.get(photo["urls"]["regular"], timeout=30)
+    resp = requests.get(
+        "https://api.unsplash.com/search/photos",
+        params={"query": query, "per_page": 5, "orientation": "landscape"},
+        headers={"Authorization": f"Client-ID {key}"},
+        timeout=20,
+    )
+    if resp.status_code != 200:
+        print(f"[Image] Unsplash HTTP {resp.status_code} (quota ?).")
+        return None
+    results = resp.json().get("results") or []
+    if not results:
+        print("[Image] Aucun résultat Unsplash.")
+        return None
+    photo = results[0]
+    img = requests.get(photo["urls"]["regular"], timeout=30)
+    if img.status_code != 200:
+        return None
+    alt = (photo.get("alt_description") or query).strip()
+    return _upload_image_bytes(img.content, alt)
+
+
+def _photo_wikimedia(query: str) -> int | None:
+    """Secours sans clé ni quota : Wikimedia Commons (images libres)."""
+    resp = requests.get(
+        "https://commons.wikimedia.org/w/api.php",
+        params={
+            "action": "query",
+            "format": "json",
+            "generator": "search",
+            "gsrsearch": f"filetype:bitmap {query}",
+            "gsrnamespace": 6,
+            "gsrlimit": 10,
+            "prop": "imageinfo",
+            "iiprop": "url|size|mime",
+            "iiurlwidth": 1280,
+        },
+        headers=WP_HEADERS,
+        timeout=20,
+    )
+    if resp.status_code != 200:
+        print(f"[Image] Wikimedia HTTP {resp.status_code}.")
+        return None
+    pages = (resp.json().get("query") or {}).get("pages") or {}
+    for page in pages.values():
+        info = (page.get("imageinfo") or [{}])[0]
+        if info.get("mime") != "image/jpeg":
+            continue
+        if (info.get("width") or 0) < 1000 or (info.get("height") or 0) >= (info.get("width") or 0):
+            continue
+        thumb = info.get("thumburl") or info.get("url")
+        img = requests.get(thumb, headers=WP_HEADERS, timeout=30)
         if img.status_code != 200:
-            return None
-        alt = (photo.get("alt_description") or query).strip()
-        up = requests.post(
-            f"{WP_URL}/wp-json/wp/v2/media",
-            auth=wp_auth(),
-            headers={**WP_HEADERS,
-                "Content-Disposition": 'attachment; filename="tendance-beaute.jpg"',
-                "Content-Type": "image/jpeg",
-            },
-            data=img.content,
-            timeout=60,
-        )
-        if up.status_code not in (200, 201):
-            print(f"[Image] Upload WP HTTP {up.status_code}.")
-            return None
-        media_id = int(up.json()["id"])
-        requests.post(
-            f"{WP_URL}/wp-json/wp/v2/media/{media_id}",
-            auth=wp_auth(),
-            headers=WP_HEADERS,
-            json={"alt_text": alt, "title": alt},
-            timeout=20,
-        )
-        print(f"[Image] Média {media_id} téléversé ({alt}).")
-        return media_id
+            continue
+        title = (page.get("title") or query).replace("File:", "").rsplit(".", 1)[0]
+        print(f"[Image] Secours Wikimedia : {title}.")
+        return _upload_image_bytes(img.content, title)
+    print("[Image] Aucune image Wikimedia exploitable.")
+    return None
+
+
+def upload_photo(query: str) -> int | None:
+    """Unsplash d'abord ; Wikimedia Commons en secours (quota Unsplash
+    démo : 50 req/h partagées avec le bot autodetails)."""
+    try:
+        media_id = _photo_unsplash(query)
+        if media_id:
+            return media_id
     except Exception as exc:  # noqa: BLE001
-        print(f"[Image] Erreur : {exc}")
+        print(f"[Image] Unsplash en erreur : {exc}")
+    try:
+        return _photo_wikimedia(query)
+    except Exception as exc:  # noqa: BLE001
+        print(f"[Image] Wikimedia en erreur : {exc}")
         return None
 
 
