@@ -1,0 +1,65 @@
+"""Tests du bot Tendance hebdomadaire (logique pure, aucun réseau)."""
+
+from datetime import date
+
+import tendance_bot as tb
+
+
+def test_iso_week_key():
+    assert tb.iso_week_key(date(2026, 12, 21)) == "2026-W52"
+
+
+def test_rotation_sans_repetition_immediate():
+    history = [{"week": "2026-W51", "theme": "onglerie"}]
+    theme = tb.theme_for_week(date(2026, 12, 21), history)
+    assert theme["key"] != "onglerie" or len(tb.THEMES) == 1
+
+
+def test_idempotence_semaine():
+    history = [{"week": "2026-W52", "theme": "cils"}]
+    assert tb.already_published_this_week(history, date(2026, 12, 21)) is True
+    assert tb.already_published_this_week(history, date(2026, 12, 28)) is False
+
+
+def test_comptage_mots_et_remplissage():
+    html = "<p>Bonjour le monde</p><p>Les éléments fournis ne précisent pas ce point.</p>"
+    assert tb.count_words(html) == 11
+    assert tb.count_meta_fillers(html) == 1
+
+
+def test_cta_lien_direct_et_prestations():
+    html = tb.build_cta_html(tb.THEMES[0])
+    assert "service=ong_pose_gel" in html
+    assert "/prestations/" in html
+    assert "Toulouse" in html
+
+
+def test_faq_schema_valide():
+    faq = [{"question": "Q ?", "answer": "R."}]
+    html = tb.build_faq_schema(faq)
+    assert "FAQPage" in html
+    assert "Q ?" in html
+
+
+def test_assemblage_contenu():
+    article = {
+        "content_html": "<p>Corps de l'article.</p>",
+        "faq": [{"question": "Q ?", "answer": "R."}],
+    }
+    content = tb.assemble_content(article, tb.THEMES[2])
+    assert "Corps de l'article" in content
+    assert "Questions fréquentes" in content
+    assert "service=cils_cil_a_cil" in content
+
+
+def test_chaque_theme_a_un_service_valide():
+    import app as nails
+
+    for theme in tb.THEMES:
+        assert theme["service_id"] in nails.SERVICES_BY_ID, theme["key"]
+
+
+def test_extraction_json():
+    data = tb._extract_json('texte {"title": "X"} fin')
+    assert data == {"title": "X"}
+    assert tb._extract_json("pas de json") is None
