@@ -692,6 +692,34 @@
       populateServices(selectedCategory, subSelectEl.value);
     });
 
+    // Lien direct depuis le site vitrine : ?service=<id> (ex. ?service=ong_pose_gel)
+    // pré-sélectionne catégorie, sous-catégorie et prestation, puis charge les créneaux.
+    // Un id inconnu est ignoré : le parcours normal reste inchangé.
+    function preselectServiceFromUrl() {
+      const params = new URLSearchParams(window.location.search);
+      const sid = params.get("service") || params.get("prestation");
+      if (!sid) return;
+      const svc = ALL_SERVICES.find(s => s.id === sid);
+      if (!svc) return;
+
+      const btn = [...catButtons].find(b => b.dataset.cat === svc.category);
+      if (!btn) return;
+      btn.click();
+
+      const config = SUBCATEGORIES_BY_CAT[svc.category];
+      const sub = config.items.find(i => i.match(svc));
+      if (!sub) return;
+      subSelectEl.value = sub.key;
+      populateServices(svc.category, sub.key);
+
+      serviceEl.value = svc.id;
+      if (serviceEl.value === svc.id) {
+        loadSlots();
+      }
+    }
+
+    preselectServiceFromUrl();
+
     function updateMeta() {
       const opt = serviceEl.options[serviceEl.selectedIndex];
       if (!opt || !opt.value) {
