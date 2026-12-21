@@ -39,6 +39,15 @@ BRAINBOT_BOT_KEY = os.environ.get("BRAINBOT_BOT_KEY", "nailsbypam").strip()
 BRAINBOT_BOT_TOKEN = os.environ.get("BRAINBOT_BOT_TOKEN", "").strip()
 
 APP_URL = "https://nailsbypam-w5yg.onrender.com"
+# L'hébergement de nailsbypam.fr renvoie 403 au User-Agent par défaut de
+# requests (prouvé le 21/12/2026 : 403 en python-requests, 200 en UA
+# navigateur) : toutes les requêtes WordPress portent un UA navigateur.
+WP_HEADERS = {
+    "User-Agent": (
+        "Mozilla/5.0 (Linux; Android 14; SM-S928B) AppleWebKit/537.36 "
+        "(KHTML, like Gecko) Chrome/120.0 Mobile Safari/537.36"
+    )
+}
 CATEGORY_NAME = "Tendance"
 CATEGORY_SLUG = "tendance"
 MIN_WORDS = 420
@@ -373,7 +382,7 @@ def wp_health_ok() -> bool:
     delays = [5, 10, 20, 40, 80, 120]
     for attempt in range(1, 8):
         try:
-            resp = requests.get(f"{WP_URL}/wp-json/", timeout=(10, 20))
+            resp = requests.get(f"{WP_URL}/wp-json/", headers=WP_HEADERS, timeout=(10, 20))
             if resp.status_code == 200:
                 if attempt > 1:
                     print(f"[Santé WP] OK à la tentative {attempt}/7.")
@@ -392,6 +401,7 @@ def ensure_category() -> int | None:
     resp = requests.get(
         f"{WP_URL}/wp-json/wp/v2/categories",
         params={"slug": CATEGORY_SLUG, "_fields": "id"},
+        headers=WP_HEADERS,
         timeout=20,
     )
     if resp.status_code == 200 and resp.json():
@@ -399,6 +409,7 @@ def ensure_category() -> int | None:
     resp = requests.post(
         f"{WP_URL}/wp-json/wp/v2/categories",
         auth=wp_auth(),
+        headers=WP_HEADERS,
         json={"name": CATEGORY_NAME, "slug": CATEGORY_SLUG},
         timeout=20,
     )
@@ -436,7 +447,7 @@ def upload_photo(query: str) -> int | None:
         up = requests.post(
             f"{WP_URL}/wp-json/wp/v2/media",
             auth=wp_auth(),
-            headers={
+            headers={**WP_HEADERS,
                 "Content-Disposition": 'attachment; filename="tendance-beaute.jpg"',
                 "Content-Type": "image/jpeg",
             },
@@ -450,6 +461,7 @@ def upload_photo(query: str) -> int | None:
         requests.post(
             f"{WP_URL}/wp-json/wp/v2/media/{media_id}",
             auth=wp_auth(),
+            headers=WP_HEADERS,
             json={"alt_text": alt, "title": alt},
             timeout=20,
         )
@@ -465,6 +477,7 @@ def write_surerank_meta(post_id: int, title: str, description: str) -> bool:
         resp = requests.post(
             f"{WP_URL}/wp-json/surerank/v1/post/seo-settings",
             auth=wp_auth(),
+            headers=WP_HEADERS,
             json={
                 "post_id": post_id,
                 "metaData": {"title": title, "description": description},
@@ -478,6 +491,7 @@ def write_surerank_meta(post_id: int, title: str, description: str) -> bool:
             f"{WP_URL}/wp-json/surerank/v1/post/seo-settings",
             params={"post_id": post_id},
             auth=wp_auth(),
+            headers=WP_HEADERS,
             timeout=20,
         )
         ok = check.status_code == 200 and description[:40] in check.text
@@ -499,7 +513,7 @@ def publish(article: dict, theme: dict, category_id: int, media_id: int | None) 
     if media_id:
         payload["featured_media"] = media_id
     resp = requests.post(
-        f"{WP_URL}/wp-json/wp/v2/posts", auth=wp_auth(), json=payload, timeout=60
+        f"{WP_URL}/wp-json/wp/v2/posts", auth=wp_auth(), headers=WP_HEADERS, json=payload, timeout=60
     )
     if resp.status_code not in (200, 201):
         print(f"[WP] Publication HTTP {resp.status_code} : {resp.text[:200]}")
