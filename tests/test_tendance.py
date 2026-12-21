@@ -63,3 +63,15 @@ def test_extraction_json():
     data = tb._extract_json('texte {"title": "X"} fin')
     assert data == {"title": "X"}
     assert tb._extract_json("pas de json") is None
+
+
+def test_secours_wikimedia_si_unsplash_echoue(monkeypatch):
+    monkeypatch.setattr(tb, "_photo_unsplash", lambda q: None)
+    monkeypatch.setattr(tb, "_photo_wikimedia", lambda q: 4242)
+    assert tb.upload_photo("nail art") == 4242
+
+
+def test_unsplash_prioritaire(monkeypatch):
+    monkeypatch.setattr(tb, "_photo_unsplash", lambda q: 111)
+    monkeypatch.setattr(tb, "_photo_wikimedia", lambda q: 222)
+    assert tb.upload_photo("nail art") == 111
