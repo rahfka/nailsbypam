@@ -365,12 +365,27 @@ def wp_auth() -> tuple[str, str]:
 
 
 def wp_health_ok() -> bool:
-    try:
-        resp = requests.get(f"{WP_URL}/wp-json/", timeout=20)
-        return resp.status_code == 200
-    except Exception as exc:  # noqa: BLE001
-        print(f"[Santé WP] {exc}")
-        return False
+    """Santé WordPress avec fenêtre longue : les runners GitHub subissent
+    des ConnectTimeout intermittents vers l'hébergement (constaté sur
+    autodetails.fr et nailsbypam.fr) ; 7 tentatives sur ~6 minutes."""
+    import time
+
+    delays = [5, 10, 20, 40, 80, 120]
+    for attempt in range(1, 8):
+        try:
+            resp = requests.get(f"{WP_URL}/wp-json/", timeout=(10, 20))
+            if resp.status_code == 200:
+                if attempt > 1:
+                    print(f"[Santé WP] OK à la tentative {attempt}/7.")
+                return True
+            print(f"[Santé WP] Tentative {attempt}/7 : HTTP {resp.status_code}.")
+            if resp.status_code < 500:
+                return False
+        except Exception as exc:  # noqa: BLE001
+            print(f"[Santé WP] Tentative {attempt}/7 : {exc}")
+        if attempt <= len(delays):
+            time.sleep(delays[attempt - 1])
+    return False
 
 
 def ensure_category() -> int | None:
