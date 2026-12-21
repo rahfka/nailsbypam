@@ -1,0 +1,36 @@
+name: Tendance hebdomadaire
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 8 * * 1"
+
+permissions:
+  contents: write
+
+jobs:
+  tendance:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Installer les dépendances
+        run: pip install requests feedparser
+      - name: Publier l'article Tendance
+        env:
+          WP_URL: https://www.nailsbypam.fr
+          WP_USER: ${{ secrets.WP_USER }}
+          WP_APP_PASS: ${{ secrets.WP_APP_PASS }}
+          BRAINBOT_URL: https://brainbot-wknq.onrender.com
+          BRAINBOT_BOT_KEY: nailsbypam
+          BRAINBOT_BOT_TOKEN: ${{ secrets.BRAINBOT_BOT_TOKEN }}
+        run: python tendance_bot.py
+      - name: Commit de l'historique
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add tendance/history.json
+          git diff --cached --quiet || git commit -m "tendance: historique hebdomadaire"
+          git push
