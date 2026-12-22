@@ -78,7 +78,7 @@ SERVICES = [
     {"id": "ep_jambes_ent", "category": "Épilation", "name": "Épilation jambes entières", "price": 20, "duration": 40},
     {"id": "ep_demi_jambes", "category": "Épilation", "name": "Épilation demi-jambes", "price": 15, "duration": 25},
     {"id": "ep_demi_bras", "category": "Épilation", "name": "Épilation demi-bras", "price": 10, "duration": 20},
-    {"id": "ep_complet", "category": "Épilation", "name": "Complet : visage / aisseles / maillot integral / jambes entieres", "price": 50, "duration": 60},
+    {"id": "ep_complet", "category": "Épilation", "name": "Complet : visage / aisselles / maillot intégral / jambes entières", "price": 50, "duration": 60},
     # Onglerie
     {"id": "ong_pose_gel_ext", "category": "Onglerie", "name": "Pose complète rallongement gel", "price": 50, "duration": 75},
     {"id": "ong_pose_gel", "category": "Onglerie", "name": "Pose gel sans extension", "price": 35, "duration": 60},
