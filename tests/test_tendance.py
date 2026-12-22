@@ -67,14 +67,14 @@ def test_extraction_json():
 
 def test_secours_wikimedia_si_unsplash_echoue(monkeypatch):
     monkeypatch.setattr(tb, "_photo_unsplash", lambda q: None)
-    monkeypatch.setattr(tb, "_photo_pexels", lambda q: None)
+    monkeypatch.setattr(tb, "_photo_pixabay", lambda q: None)
     monkeypatch.setattr(tb, "_photo_wikimedia", lambda q: 4242)
     assert tb.upload_photo("nail art") == 4242
 
 
-def test_pexels_avant_wikimedia(monkeypatch):
+def test_pixabay_avant_wikimedia(monkeypatch):
     monkeypatch.setattr(tb, "_photo_unsplash", lambda q: None)
-    monkeypatch.setattr(tb, "_photo_pexels", lambda q: 333)
+    monkeypatch.setattr(tb, "_photo_pixabay", lambda q: 333)
     monkeypatch.setattr(tb, "_photo_wikimedia", lambda q: 4242)
     assert tb.upload_photo("nail art") == 333
 

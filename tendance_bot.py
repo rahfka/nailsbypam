@@ -472,34 +472,44 @@ def _photo_unsplash(query: str) -> int | None:
     return _upload_image_bytes(img.content, alt)
 
 
-def _photo_pexels(query: str) -> int | None:
-    """Deuxième source (clé brainbot, quota gratuit 200 req/h)."""
-    key = fetch_brainbot_key("pexels")
+def _photo_pixabay(query: str) -> int | None:
+    """Deuxième source (clé brainbot, quota gratuit large).
+
+    Pexels a mis l'émission de clés API en pause le 22/12/2026 ;
+    Pixabay prend le relais avec la même place dans la chaîne.
+    """
+    key = fetch_brainbot_key("pixabay")
     if not key:
-        print("[Image] Pas de clé Pexels disponible.")
+        print("[Image] Pas de clé Pixabay disponible.")
         return None
     resp = requests.get(
-        "https://api.pexels.com/v1/search",
-        params={"query": query, "per_page": 5, "orientation": "landscape"},
-        headers={"Authorization": key},
+        "https://pixabay.com/api/",
+        params={
+            "key": key,
+            "q": query,
+            "image_type": "photo",
+            "orientation": "horizontal",
+            "per_page": 5,
+            "safesearch": "true",
+        },
         timeout=20,
     )
     if resp.status_code != 200:
-        print(f"[Image] Pexels HTTP {resp.status_code} (quota ?).")
+        print(f"[Image] Pixabay HTTP {resp.status_code} (quota ?).")
         return None
-    photos = resp.json().get("photos") or []
-    if not photos:
-        print("[Image] Aucun résultat Pexels.")
+    hits = resp.json().get("hits") or []
+    if not hits:
+        print("[Image] Aucun résultat Pixabay.")
         return None
-    photo = photos[0]
-    src = (photo.get("src") or {}).get("large") or (photo.get("src") or {}).get("original")
-    if not src:
+    hit = hits[0]
+    src_url = hit.get("largeImageURL") or hit.get("webformatURL")
+    if not src_url:
         return None
-    img = requests.get(src, timeout=30)
+    img = requests.get(src_url, timeout=30)
     if img.status_code != 200:
         return None
-    alt = (photo.get("alt") or query).strip()
-    print(f"[Image] Secours Pexels : {alt}.")
+    alt = (hit.get("tags") or query).strip()
+    print(f"[Image] Secours Pixabay : {alt}.")
     return _upload_image_bytes(img.content, alt)
 
 
@@ -543,12 +553,12 @@ def _photo_wikimedia(query: str) -> int | None:
 
 
 def upload_photo(query: str) -> int | None:
-    """Unsplash d'abord, Pexels ensuite, Wikimedia Commons en dernier
+    """Unsplash d'abord, Pixabay ensuite, Wikimedia Commons en dernier
     secours (quota Unsplash démo : 50 req/h partagées avec le bot
-    autodetails ; Pexels gratuit : 200 req/h)."""
+    autodetails)."""
     for label, fetcher in (
         ("Unsplash", _photo_unsplash),
-        ("Pexels", _photo_pexels),
+        ("Pixabay", _photo_pixabay),
         ("Wikimedia", _photo_wikimedia),
     ):
         try:
