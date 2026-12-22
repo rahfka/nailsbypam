@@ -472,6 +472,37 @@ def _photo_unsplash(query: str) -> int | None:
     return _upload_image_bytes(img.content, alt)
 
 
+def _photo_pexels(query: str) -> int | None:
+    """Deuxième source (clé brainbot, quota gratuit 200 req/h)."""
+    key = fetch_brainbot_key("pexels")
+    if not key:
+        print("[Image] Pas de clé Pexels disponible.")
+        return None
+    resp = requests.get(
+        "https://api.pexels.com/v1/search",
+        params={"query": query, "per_page": 5, "orientation": "landscape"},
+        headers={"Authorization": key},
+        timeout=20,
+    )
+    if resp.status_code != 200:
+        print(f"[Image] Pexels HTTP {resp.status_code} (quota ?).")
+        return None
+    photos = resp.json().get("photos") or []
+    if not photos:
+        print("[Image] Aucun résultat Pexels.")
+        return None
+    photo = photos[0]
+    src = (photo.get("src") or {}).get("large") or (photo.get("src") or {}).get("original")
+    if not src:
+        return None
+    img = requests.get(src, timeout=30)
+    if img.status_code != 200:
+        return None
+    alt = (photo.get("alt") or query).strip()
+    print(f"[Image] Secours Pexels : {alt}.")
+    return _upload_image_bytes(img.content, alt)
+
+
 def _photo_wikimedia(query: str) -> int | None:
     """Secours sans clé ni quota : Wikimedia Commons (images libres)."""
     resp = requests.get(
@@ -512,19 +543,21 @@ def _photo_wikimedia(query: str) -> int | None:
 
 
 def upload_photo(query: str) -> int | None:
-    """Unsplash d'abord ; Wikimedia Commons en secours (quota Unsplash
-    démo : 50 req/h partagées avec le bot autodetails)."""
-    try:
-        media_id = _photo_unsplash(query)
-        if media_id:
-            return media_id
-    except Exception as exc:  # noqa: BLE001
-        print(f"[Image] Unsplash en erreur : {exc}")
-    try:
-        return _photo_wikimedia(query)
-    except Exception as exc:  # noqa: BLE001
-        print(f"[Image] Wikimedia en erreur : {exc}")
-        return None
+    """Unsplash d'abord, Pexels ensuite, Wikimedia Commons en dernier
+    secours (quota Unsplash démo : 50 req/h partagées avec le bot
+    autodetails ; Pexels gratuit : 200 req/h)."""
+    for label, fetcher in (
+        ("Unsplash", _photo_unsplash),
+        ("Pexels", _photo_pexels),
+        ("Wikimedia", _photo_wikimedia),
+    ):
+        try:
+            media_id = fetcher(query)
+            if media_id:
+                return media_id
+        except Exception as exc:  # noqa: BLE001
+            print(f"[Image] {label} en erreur : {exc}")
+    return None
 
 
 def write_surerank_meta(post_id: int, title: str, description: str) -> bool:
