@@ -15,8 +15,10 @@ PARIS_TZ = ZoneInfo("Europe/Paris")
 
 def _paris_now() -> datetime:
     return datetime.now(PARIS_TZ)
-from flask import Flask, render_template, request, redirect, url_for, session, jsonify
+from flask import Flask, Response, render_template, request, redirect, url_for, session, jsonify
 import requests
+
+from icones_app import ICONES
 
 app = Flask(__name__)
 
@@ -608,6 +610,23 @@ def admin_required(f):
             return redirect(url_for("admin_login"))
         return f(*args, **kwargs)
     return decorated
+
+
+@app.route("/icones/<nom_icone>")
+def icone_app(nom_icone):
+    """Icônes PWA locales (voir icones_app.py) ; les autres fichiers
+    statiques restent servis par Flask, cette route ne répond qu'aux
+    quatre noms d'icônes connus."""
+    import base64
+
+    contenu = ICONES.get(nom_icone)
+    if contenu is None:
+        return Response(status=404)
+    return Response(
+        base64.b64decode(contenu),
+        content_type="image/png",
+        headers={"Cache-Control": "public, max-age=604800"},
+    )
 
 
 @app.route("/")
