@@ -6,7 +6,7 @@
 - Rappel la veille : `send_due_reminders()` envoie aux RDV confirmés de
   demain, une seule fois par RDV (colonne `reminder_sent_at`).
 - Sans configuration SMTP, aucun email n'est envoyé et l'app fonctionne
-  comme avant (alerte Telegram inchangée).
+  comme avant.
 
 ## Configuration (variables d'environnement Render, service nailsbypam-w5yg)
 - `SMTP_HOST`, `SMTP_PORT` (587), `SMTP_USER`, `SMTP_PASSWORD`, `MAIL_FROM`

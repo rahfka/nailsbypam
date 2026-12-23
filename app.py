@@ -41,12 +41,8 @@ app.config.update(
 # par défaut devinable).
 ADMIN_PASSWORD = os.environ.get("ADMIN_PASSWORD", "")
 DATABASE_URL = os.environ.get("DATABASE_URL", "").strip()
-TELEGRAM_BOT_TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
-TELEGRAM_CHAT_ID = os.environ.get("TELEGRAM_CHAT_ID", "").strip()
-
 # Envoi d'emails aux clientes (confirmation + rappel J-1). Sans configuration
-# SMTP complète, aucun email n'est envoyé (l'app continue de fonctionner,
-# l'alerte Telegram reste le canal de l'esthéticienne).
+# SMTP complète, aucun email n'est envoyé (l'app continue de fonctionner).
 SMTP_HOST = os.environ.get("SMTP_HOST", "").strip()
 SMTP_PORT = int(os.environ.get("SMTP_PORT", "587") or "587")
 SMTP_USER = os.environ.get("SMTP_USER", "").strip()
@@ -296,18 +292,6 @@ def report_to_brainbot(event_type: str, summary: str, status: str = "ok", detail
 
     threading.Thread(target=_send, daemon=True).start()
 
-
-def send_telegram_alert(message: str):
-    if not TELEGRAM_BOT_TOKEN or not TELEGRAM_CHAT_ID:
-        return
-    try:
-        requests.post(
-            f"https://api.telegram.org/bot{TELEGRAM_BOT_TOKEN}/sendMessage",
-            json={"chat_id": TELEGRAM_CHAT_ID, "text": message},
-            timeout=5,
-        )
-    except Exception:
-        pass
 
 
 _JOURS_FR = ["lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche"]
@@ -758,15 +742,6 @@ def book():
     if not created:
         return jsonify({"ok": False, "error": "Ce créneau n'est plus disponible, choisissez-en un autre."}), 409
 
-    telegram_msg = (
-        f"Nouveau RDV Nailsbypam !\n"
-        f"Prestation : {service['name']} ({service['price']}€)\n"
-        f"Date : {appt_date} de {start_time_str} à {end_time_str}\n"
-        f"Cliente : {client_name} ({client_phone})"
-    )
-    if notes:
-        telegram_msg += f"\nNote : {notes}"
-    send_telegram_alert(telegram_msg)
     send_confirmation_email(service, appt_date, start_time_str, end_time_str,
                             client_name, client_email)
 
