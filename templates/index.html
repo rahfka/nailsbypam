@@ -399,11 +399,22 @@
     .footer-bar a:hover {
       text-decoration: underline;
     }
+
+    .info-install-btn{position:absolute;top:14px;right:14px;width:34px;height:34px;border-radius:50%;border:1px solid #e6c594;background:rgba(255,255,255,.85);color:#b24592;font-weight:800;font-size:1rem;cursor:pointer;box-shadow:0 4px 14px rgba(178,69,146,.18)}
+    .header{position:relative}
+    .install-overlay{position:fixed;inset:0;background:rgba(60,20,45,.45);display:none;align-items:center;justify-content:center;padding:18px;z-index:50}
+    .install-overlay.open{display:flex}
+    .install-card{background:#fffaf7;border:1px solid #e6c594;border-radius:20px;max-width:430px;width:100%;padding:24px;box-shadow:0 18px 50px rgba(0,0,0,.25);color:var(--ink)}
+    .install-card h2{color:#b24592;margin:0 36px 10px 0;font-family:'Cormorant Garamond',serif;font-size:1.7rem}
+    .install-card h3{margin:16px 0 6px;color:#8a5a12}
+    .install-card ol{margin:0;padding-left:20px;line-height:1.55}
+    .install-close{float:right;width:34px;height:34px;border-radius:50%;border:1px solid #e8c7da;background:#fdf0f6;color:#b24592;font-size:1.1rem;cursor:pointer}
   </style>
 </head>
 <body>
   <div class="container">
     <div class="header">
+      <button type="button" class="info-install-btn" id="info-install" aria-label="Comment installer l’application sur l’écran d’accueil" title="Installer l’application">i</button>
       <div class="brand-tag">Institut &amp; Beauté</div>
       <h1 id="titre-institut" style="-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;">Nailsbypam</h1>
       <p class="subtitle">Réservez votre moment beauté en quelques clics — accueil chaleureux et soins sur mesure.</p>
@@ -888,5 +899,20 @@
       t.addEventListener("contextmenu", function (e) { e.preventDefault(); });
     })();
   </script>
+
+  <div class="install-overlay" id="install-overlay" role="dialog" aria-modal="true" aria-labelledby="install-title">
+    <div class="install-card">
+      <button type="button" class="install-close" id="install-close" aria-label="Fermer">×</button>
+      <h2 id="install-title">Installer Nailsbypam</h2>
+      <p>Ajoutez l’application à votre écran d’accueil pour réserver en un toucher, comme une vraie application.</p>
+      <h3>Android</h3>
+      <ol><li>Ouvrez le menu <strong>⋮</strong> du navigateur.</li><li>Choisissez <strong>« Ajouter à l’écran d’accueil »</strong> ou <strong>« Installer l’application »</strong>.</li><li>Validez avec <strong>Ajouter / Installer</strong>.</li></ol>
+      <h3>iPhone</h3>
+      <ol><li>Dans Safari, touchez le bouton <strong>Partager</strong> (carré avec flèche).</li><li>Choisissez <strong>« Sur l’écran d’accueil »</strong>.</li><li>Touchez <strong>Ajouter</strong>.</li></ol>
+    </div>
+  </div>
+<script>
+    (function(){var b=document.getElementById('info-install'),o=document.getElementById('install-overlay'),c=document.getElementById('install-close');if(!b||!o)return;b.addEventListener('click',function(){o.classList.add('open')});c.addEventListener('click',function(){o.classList.remove('open')});o.addEventListener('click',function(e){if(e.target===o)o.classList.remove('open')});document.addEventListener('keydown',function(e){if(e.key==='Escape')o.classList.remove('open')});})();
+</script>
 </body>
 </html>
