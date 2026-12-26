@@ -495,7 +495,7 @@
 
       <div class="footer-bar">
         <span>Nailsbypam — Réservation en ligne</span>
-        <a href="/admin">Accès gestionnaire</a>
+        <a href="/admin">Accès gestionnaire{% if nouvelles_reservations %} <span style="background:#b02a37;color:#fff;border-radius:999px;padding:1px 8px;font-size:0.8rem;font-weight:700;">{{ nouvelles_reservations }}</span>{% endif %}</a>
       </div>
     </div>
   </div>
