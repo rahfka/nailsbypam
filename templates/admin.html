@@ -4,23 +4,24 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Admin RDV & CA — Nailsbypam</title>
+  <meta name="theme-color" content="#b24592">
+  <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
   <style>
-    body { font-family: system-ui, sans-serif; background: #f6f7f9; margin: 0; padding: 20px; color: #222; }
-    .wrap { max-width: 1000px; margin: 0 auto; }
-    .top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; }
-    .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; margin-bottom: 24px; }
-    .card { background: #fff; padding: 18px; border-radius: 12px; box-shadow: 0 3px 12px rgba(0,0,0,0.05); }
-    .kpi { font-size: 1.8rem; font-weight: 700; margin-top: 6px; }
-    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 20px; margin-bottom: 24px; }
-    .panel { background: #fff; padding: 18px; border-radius: 12px; box-shadow: 0 3px 12px rgba(0,0,0,0.05); }
-    input, select, textarea, button { padding: 8px 10px; border-radius: 7px; border: 1px solid #ccc; margin-bottom: 10px; width: 100%; box-sizing: border-box; font-family: inherit; }
-    textarea { min-height: 68px; resize: vertical; }
-    button { background: #1f1f1f; color: #fff; border: none; font-weight: 600; cursor: pointer; }
-    button.danger { background: #b02a37; width: auto; padding: 5px 10px; font-size: 0.85rem; margin: 0; }
-    table { width: 100%; border-collapse: collapse; background: #fff; border-radius: 12px; overflow: hidden; }
-    th, td { padding: 10px 12px; border-bottom: 1px solid #eee; text-align: left; font-size: 0.9rem; vertical-align: top; }
-    th { background: #fafafa; }
-    .note-box { margin-top: 4px; padding: 5px 8px; background: #fdf8f5; border-left: 3px solid #b88363; border-radius: 4px; font-size: 0.82rem; color: #443832; }
+    :root{--accent:#b24592;--accent-dark:#8f3574;--accent-soft:#fbeef6;--gold:#e6c594;--ink:#2b1d26;--muted:#6e5a66;--border:#f0dbe7}
+    *{box-sizing:border-box} body{font-family:'Plus Jakarta Sans',system-ui,sans-serif;background:radial-gradient(circle at top left,#fbe3f1,transparent 45%),#fff9fb;margin:0;padding:20px;color:var(--ink)}
+    .wrap{max-width:1000px;margin:0 auto}.top{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;margin-bottom:20px}
+    h1,h3{font-family:'Cormorant Garamond',Georgia,serif} h1{font-size:clamp(1.8rem,5vw,2.6rem);margin:0} a{color:var(--accent-dark);font-weight:600}
+    .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:16px;margin-bottom:24px}
+    .card,.panel{background:#fff;padding:18px;border:1px solid var(--border);border-radius:18px;box-shadow:0 10px 30px rgba(90,35,70,.07)}
+    .kpi{font-size:1.8rem;font-weight:700;margin-top:6px;color:var(--accent-dark)}
+    .grid-2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:20px;margin-bottom:24px}
+    input,select,textarea,button{padding:10px 12px;border-radius:10px;border:1px solid #e8c7da;margin-bottom:10px;width:100%;font-family:inherit}
+    textarea{min-height:68px;resize:vertical}button{background:var(--accent);color:#fff;border:none;font-weight:700;cursor:pointer}button:hover{background:var(--accent-dark)}
+    button.danger{background:#b02a37;width:auto;padding:5px 10px;font-size:.85rem;margin:0}
+    table{width:100%;border-collapse:collapse;background:#fff}th,td{padding:10px 12px;border-bottom:1px solid #f6e3ef;text-align:left;font-size:.9rem;vertical-align:top}th{background:var(--accent-soft)}
+    .note-box{margin-top:4px;padding:5px 8px;background:#fff5fa;border-left:3px solid var(--gold);border-radius:4px;font-size:.82rem;color:#443832}
+    @media(max-width:700px){body{padding:12px}.panel{overflow-x:auto}table{min-width:640px}.top{align-items:flex-start}}
   </style>
 </head>
 <body>
@@ -33,7 +34,7 @@
     </div>
 
     {% if nouvelles_reservations %}
-    <div style="background:#fff3cd;border:1px solid #b88363;color:#664d03;padding:12px;border-radius:10px;margin:12px 0;">
+    <div style="background:#fff3cd;border:1px solid #e6c594;color:#664d03;padding:12px;border-radius:10px;margin:12px 0;">
       🔔 {{ nouvelles_reservations }} nouvelle{{ "s" if nouvelles_reservations > 1 else "" }} réservation{{ "s" if nouvelles_reservations > 1 else "" }} depuis votre dernière visite (marquée{{ "s" if nouvelles_reservations > 1 else "" }} NOUVEAU ci-dessous).
     </div>
     {% endif %}
