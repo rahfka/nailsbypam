@@ -141,6 +141,7 @@ def init_db():
             """)
             cur.execute("ALTER TABLE appointments ADD COLUMN IF NOT EXISTS notes TEXT DEFAULT '';")
             cur.execute("ALTER TABLE appointments ADD COLUMN IF NOT EXISTS reminder_sent_at TEXT DEFAULT '';")
+            cur.execute("ALTER TABLE appointments ADD COLUMN IF NOT EXISTS admin_seen INTEGER DEFAULT 1;")
             cur.execute("""
                 CREATE TABLE IF NOT EXISTS blocked_slots (
                     id SERIAL PRIMARY KEY,
@@ -176,6 +177,8 @@ def init_db():
                 cur.execute("ALTER TABLE appointments ADD COLUMN notes TEXT DEFAULT '';")
             if "reminder_sent_at" not in cols:
                 cur.execute("ALTER TABLE appointments ADD COLUMN reminder_sent_at TEXT DEFAULT '';")
+            if "admin_seen" not in cols:
+                cur.execute("ALTER TABLE appointments ADD COLUMN admin_seen INTEGER DEFAULT 1;")
             cur.execute("""
                 CREATE TABLE IF NOT EXISTS blocked_slots (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -558,8 +561,8 @@ def create_appointment(
         cur.execute(
             f"""
             INSERT INTO appointments
-            (client_name, client_phone, client_email, notes, service_id, service_name, price, duration, appt_date, start_time, end_time, status, source, created_at)
-            VALUES ({ph}, {ph}, {ph}, {ph}, {ph}, {ph}, {ph}, {ph}, {ph}, {ph}, {ph}, 'confirmed', {ph}, {ph})
+            (client_name, client_phone, client_email, notes, service_id, service_name, price, duration, appt_date, start_time, end_time, status, source, created_at, admin_seen)
+            VALUES ({ph}, {ph}, {ph}, {ph}, {ph}, {ph}, {ph}, {ph}, {ph}, {ph}, {ph}, 'confirmed', {ph}, {ph}, {ph})
             """,
             (
                 client_name,
@@ -575,6 +578,7 @@ def create_appointment(
                 end_time_str,
                 source,
                 now_str,
+                1 if source == "admin" else 0,
             ),
         )
         conn.commit()
@@ -613,10 +617,23 @@ def icone_app(nom_icone):
     )
 
 
+def _nouvelles_reservations_count() -> int:
+    conn = get_db_connection()
+    cur = conn.cursor()
+    cur.execute(
+        "SELECT COUNT(*) AS n FROM appointments WHERE admin_seen = 0 AND status = 'confirmed'"
+    )
+    n = cur.fetchone()["n"]
+    cur.close()
+    conn.close()
+    return int(n)
+
+
 @app.route("/")
 def index():
     categories = ["Épilation", "Onglerie", "Cils", "Blanchiment"]
-    return render_template("index.html", services=SERVICES, categories=categories)
+    nouvelles = _nouvelles_reservations_count() if session.get("is_admin") else 0
+    return render_template("index.html", services=SERVICES, categories=categories, nouvelles_reservations=nouvelles, is_admin=bool(session.get("is_admin")))
 
 
 @app.route("/api/brainbot/status")
@@ -826,6 +843,7 @@ def admin_login():
         pwd = request.form.get("password", "")
         if hmac.compare_digest(pwd, ADMIN_PASSWORD):
             _LOGIN_FAILURES.pop(ip, None)
+            session.clear()
             session.permanent = True
             session["is_admin"] = True
             return redirect(url_for("admin_dashboard"))
@@ -852,6 +870,15 @@ def admin_dashboard():
     cur.execute("SELECT * FROM blocked_slots ORDER BY block_date ASC, start_time ASC")
     blocked = cur.fetchall()
 
+    nouvelles = sum(
+        1 for a in appointments
+        if a["status"] == "confirmed" and not a["admin_seen"]
+    )
+    # Marquage vu à l'ouverture : la bannière ci-dessus montre le compte
+    # de cette visite, la prochaine ouverture repart à zéro.
+    cur.execute("UPDATE appointments SET admin_seen = 1 WHERE admin_seen = 0")
+    conn.commit()
+
     cur.close()
     conn.close()
 
@@ -875,8 +902,16 @@ def admin_dashboard():
         ca_today=ca_today,
         ca_month=ca_month,
         today_str=today_str,
+        nouvelles_reservations=nouvelles,
         erreur=request.args.get("erreur", ""),
     )
+
+
+@app.route("/admin/nouvelles-reservations.json")
+@admin_required
+def admin_nouvelles_reservations():
+    # Lecture seule : ne marque rien comme vu (pastille en direct).
+    return jsonify({"nouvelles_reservations": _nouvelles_reservations_count()})
 
 
 @app.route("/admin/add-appointment", methods=["POST"])
