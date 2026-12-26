@@ -80,3 +80,16 @@ def test_rdv_admin_ne_compte_pas_comme_nouveau(client):
     )
     res = client.get("/admin/nouvelles-reservations.json", base_url="https://localhost")
     assert res.get_json()["nouvelles_reservations"] == 0
+
+
+def test_lien_admin_invisible_pour_clientes(client):
+    page = client.get("/").get_data(as_text=True)
+    assert "Accès gestionnaire" not in page
+    assert "Espace gestionnaire" not in page
+    assert 'id="titre-institut"' in page  # appui long discret
+
+
+def test_lien_admin_visible_si_connectee(client):
+    _login(client)
+    page = client.get("/", base_url="https://localhost").get_data(as_text=True)
+    assert "Espace gestionnaire" in page

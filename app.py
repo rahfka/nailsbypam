@@ -633,7 +633,7 @@ def _nouvelles_reservations_count() -> int:
 def index():
     categories = ["Épilation", "Onglerie", "Cils", "Blanchiment"]
     nouvelles = _nouvelles_reservations_count() if session.get("is_admin") else 0
-    return render_template("index.html", services=SERVICES, categories=categories, nouvelles_reservations=nouvelles)
+    return render_template("index.html", services=SERVICES, categories=categories, nouvelles_reservations=nouvelles, is_admin=bool(session.get("is_admin")))
 
 
 @app.route("/api/brainbot/status")

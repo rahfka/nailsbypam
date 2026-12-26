@@ -404,7 +404,7 @@
   <div class="container">
     <div class="header">
       <div class="brand-tag">Institut &amp; Beauté</div>
-      <h1>Nailsbypam</h1>
+      <h1 id="titre-institut" style="-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;">Nailsbypam</h1>
       <p class="subtitle">Réservez votre moment beauté en quelques clics — accueil chaleureux et soins sur mesure.</p>
       <div class="univers-pills">
         <span class="pill">Onglerie</span>
@@ -495,7 +495,7 @@
 
       <div class="footer-bar">
         <span>Nailsbypam — Réservation en ligne</span>
-        <a href="/admin">Accès gestionnaire{% if nouvelles_reservations %} <span style="background:#b02a37;color:#fff;border-radius:999px;padding:1px 8px;font-size:0.8rem;font-weight:700;">{{ nouvelles_reservations }}</span>{% endif %}</a>
+        {% if is_admin %}<a href="/admin">Espace gestionnaire{% if nouvelles_reservations %} <span style="background:#b02a37;color:#fff;border-radius:999px;padding:1px 8px;font-size:0.8rem;font-weight:700;">{{ nouvelles_reservations }}</span>{% endif %}</a>{% endif %}
       </div>
     </div>
   </div>
@@ -869,6 +869,23 @@
     if ("serviceWorker" in navigator) {
       navigator.serviceWorker.register("/static/sw.js").catch(() => {});
     }
+  </script>
+<script>
+    // Accès gestionnaire discret : appui long (1 s) sur le titre.
+    // Aucun lien visible pour les clientes ; /admin reste protégé par mot de passe.
+    (function () {
+      var t = document.getElementById("titre-institut"), timer = null;
+      if (!t) return;
+      function start(e) { timer = setTimeout(function () { window.location.href = "/admin"; }, 1000); }
+      function cancel() { if (timer) { clearTimeout(timer); timer = null; } }
+      t.addEventListener("touchstart", start, { passive: true });
+      t.addEventListener("touchend", cancel);
+      t.addEventListener("touchmove", cancel);
+      t.addEventListener("mousedown", start);
+      t.addEventListener("mouseup", cancel);
+      t.addEventListener("mouseleave", cancel);
+      t.addEventListener("contextmenu", function (e) { e.preventDefault(); });
+    })();
   </script>
 </body>
 </html>
