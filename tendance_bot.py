@@ -157,24 +157,49 @@ def _brainbot_headers() -> dict:
     return headers
 
 
-def fetch_brainbot_key(provider: str) -> str:
+def fetch_brainbot_key(provider: str, sleep=None) -> str:
+    """Clé via brainbot, avec retry long : brainbot dort sur Render
+    gratuit et son cold start dépasse 15 s (timeout constaté le
+    28/12/2026, run Tendance #7). 5 tentatives, timeout croissant
+    20/30/45/60/60 s, backoff 5/10/20/30 s : fenêtre totale > 3 min.
+    Un refus HTTP non-5xx (token/capability) n'est pas réessayé."""
+    import time
+
+    if sleep is None:
+        sleep = time.sleep
     if not BRAINBOT_URL:
         return ""
-    try:
-        resp = requests.get(
-            f"{BRAINBOT_URL}/api/bots/request-key",
-            params={"provider": provider, "bot": BRAINBOT_BOT_KEY},
-            headers=_brainbot_headers(),
-            timeout=15,
-        )
-        if resp.status_code == 200:
-            data = resp.json()
-            if data.get("status") == "ok" and data.get("key"):
-                print(f"[Brainbot] Clé '{provider}' récupérée.")
-                return str(data["key"]).strip()
-        print(f"[Brainbot] Clé '{provider}' refusée (HTTP {resp.status_code}).")
-    except Exception as exc:  # noqa: BLE001
-        print(f"[Brainbot] Erreur clé '{provider}' : {exc}")
+    timeouts = [20, 30, 45, 60, 60]
+    delays = [5, 10, 20, 30]
+    for attempt, timeout in enumerate(timeouts, start=1):
+        try:
+            resp = requests.get(
+                f"{BRAINBOT_URL}/api/bots/request-key",
+                params={"provider": provider, "bot": BRAINBOT_BOT_KEY},
+                headers=_brainbot_headers(),
+                timeout=timeout,
+            )
+            if resp.status_code == 200:
+                data = resp.json()
+                if data.get("status") == "ok" and data.get("key"):
+                    print(f"[Brainbot] Clé '{provider}' récupérée (tentative {attempt}).")
+                    return str(data["key"]).strip()
+                print(f"[Brainbot] Clé '{provider}' refusée (réponse sans clé).")
+                return ""
+            print(
+                f"[Brainbot] Clé '{provider}' tentative {attempt}/{len(timeouts)} "
+                f": HTTP {resp.status_code}."
+            )
+            if resp.status_code < 500:
+                return ""
+        except Exception as exc:  # noqa: BLE001
+            print(
+                f"[Brainbot] Clé '{provider}' tentative {attempt}/{len(timeouts)} "
+                f": {exc}"
+            )
+        if attempt <= len(delays):
+            sleep(delays[attempt - 1])
+    print(f"[Brainbot] Clé '{provider}' introuvable après {len(timeouts)} tentatives.")
     return ""
 
 
