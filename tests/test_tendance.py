@@ -83,3 +83,59 @@ def test_unsplash_prioritaire(monkeypatch):
     monkeypatch.setattr(tb, "_photo_unsplash", lambda q: 111)
     monkeypatch.setattr(tb, "_photo_wikimedia", lambda q: 222)
     assert tb.upload_photo("nail art") == 111
+
+
+class _FakeResp:
+    def __init__(self, status_code, payload=None):
+        self.status_code = status_code
+        self._payload = payload or {}
+
+    def json(self):
+        return self._payload
+
+
+def test_fetch_brainbot_key_retry_cold_start(monkeypatch):
+    """Cold start brainbot : 2 timeouts puis succès, backoff appliqué."""
+    calls = []
+    sleeps = []
+
+    def fake_get(url, params=None, headers=None, timeout=None):
+        calls.append(timeout)
+        if len(calls) < 3:
+            raise tb.requests.Timeout("cold start")
+        return _FakeResp(200, {"status": "ok", "key": "cle-test"})
+
+    monkeypatch.setattr(tb, "BRAINBOT_URL", "https://brainbot.example")
+    monkeypatch.setattr(tb.requests, "get", fake_get)
+    key = tb.fetch_brainbot_key("groq", sleep=sleeps.append)
+    assert key == "cle-test"
+    assert calls == [20, 30, 45]
+    assert sleeps == [5, 10]
+
+
+def test_fetch_brainbot_key_refus_non_reessaye(monkeypatch):
+    calls = []
+
+    def fake_get(url, params=None, headers=None, timeout=None):
+        calls.append(timeout)
+        return _FakeResp(403)
+
+    monkeypatch.setattr(tb, "BRAINBOT_URL", "https://brainbot.example")
+    monkeypatch.setattr(tb.requests, "get", fake_get)
+    assert tb.fetch_brainbot_key("groq", sleep=lambda s: None) == ""
+    assert calls == [20]
+
+
+def test_fetch_brainbot_key_abandon_apres_5(monkeypatch):
+    calls = []
+    sleeps = []
+
+    def fake_get(url, params=None, headers=None, timeout=None):
+        calls.append(timeout)
+        return _FakeResp(503)
+
+    monkeypatch.setattr(tb, "BRAINBOT_URL", "https://brainbot.example")
+    monkeypatch.setattr(tb.requests, "get", fake_get)
+    assert tb.fetch_brainbot_key("groq", sleep=sleeps.append) == ""
+    assert calls == [20, 30, 45, 60, 60]
+    assert sleeps == [5, 10, 20, 30]
