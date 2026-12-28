@@ -160,5 +160,38 @@
       } catch (e) {}
     }, 60000);
   </script>
+
+    <div class="panel" style="margin:12px 0;">
+      <strong>Notifications sur ce téléphone</strong>
+      <p style="margin:6px 0;">Activez-les une fois : chaque nouvelle réservation et annulation
+      arrivera en notification, même app fermée. Sur iPhone, l'app doit d'abord être
+      ajoutée à l'écran d'accueil.</p>
+      <button type="button" id="btn-push" style="width:auto;">Activer les notifications</button>
+      <button type="button" id="btn-push-test" style="width:auto;background:#8f3574;">Envoyer un test</button>
+      <span id="push-status" style="margin-left:8px;"></span>
+    </div>
+<script>
+function b64ToU8(b64){const pad="=".repeat((4-b64.length%4)%4);const raw=atob((b64+pad).replace(/-/g,"+").replace(/_/g,"/"));return Uint8Array.from(raw,c=>c.charCodeAt(0));}
+async function activerPush(){
+  const st=document.getElementById("push-status");
+  try{
+    if(!("serviceWorker" in navigator)||!("PushManager" in window)){st.textContent="Non supporté ici (iPhone : ajoutez l'app à l'écran d'accueil).";return;}
+    const perm=await Notification.requestPermission();
+    if(perm!=="granted"){st.textContent="Autorisation refusée dans le navigateur.";return;}
+    const reg=await navigator.serviceWorker.register("/sw.js");
+    const key=await (await fetch("/admin/push/public-key")).json();
+    if(!key.public_key){st.textContent="Clés VAPID pas encore configurées sur le serveur.";return;}
+    const sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:b64ToU8(key.public_key)});
+    const r=await fetch("/admin/push/subscribe",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(sub)});
+    st.textContent=r.ok?"Notifications activées sur ce téléphone.":"Échec d'enregistrement, réessayez.";
+  }catch(e){st.textContent="Erreur : "+e.message;}
+}
+document.getElementById("btn-push").addEventListener("click",activerPush);
+document.getElementById("btn-push-test").addEventListener("click",async()=>{
+  const r=await fetch("/admin/push/test",{method:"POST"});
+  const d=await r.json().catch(()=>({}));
+  document.getElementById("push-status").textContent="Test envoyé à "+(d.sent||0)+" appareil(s).";
+});
+</script>
 </body>
 </html>

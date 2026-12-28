@@ -1,4 +1,5 @@
 import hmac
+import json
 import os
 import smtplib
 from email.message import EmailMessage
@@ -54,6 +55,10 @@ RESEND_API_KEY = os.environ.get("RESEND_API_KEY", "").strip()
 # Adresse qui reçoit immédiatement chaque nouvelle réservation / annulation
 # (l'esthéticienne). Sans elle, personne n'est prévenu hors pastille admin.
 NOTIFY_EMAIL = os.environ.get("NOTIFY_EMAIL", "").strip() or "contact@nailsbypam.fr"
+# Web Push admin (PWA) : clés VAPID en variables Render, jamais dans le code.
+VAPID_PUBLIC_KEY = os.environ.get("VAPID_PUBLIC_KEY", "").strip()
+VAPID_PRIVATE_KEY = os.environ.get("VAPID_PRIVATE_KEY", "").strip()
+VAPID_SUBJECT = os.environ.get("VAPID_SUBJECT", "").strip() or "mailto:contact@nailsbypam.fr"
 
 # Orchestration BrainBot
 BRAINBOT_URL = os.environ.get("BRAINBOT_URL", "").strip().rstrip("/")
@@ -194,6 +199,23 @@ def init_db():
                     reason TEXT DEFAULT 'Indisponible'
                 );
             """)
+        cur.execute("""
+            CREATE TABLE IF NOT EXISTS push_subscriptions (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                endpoint TEXT UNIQUE NOT NULL,
+                p256dh TEXT NOT NULL,
+                auth TEXT NOT NULL,
+                created_at TEXT NOT NULL
+            );
+        """ if not use_postgres() else """
+            CREATE TABLE IF NOT EXISTS push_subscriptions (
+                id SERIAL PRIMARY KEY,
+                endpoint TEXT UNIQUE NOT NULL,
+                p256dh TEXT NOT NULL,
+                auth TEXT NOT NULL,
+                created_at TEXT NOT NULL
+            );
+        """)
         conn.commit()
         cur.close()
         conn.close()
@@ -384,6 +406,47 @@ def send_client_email(to_addr: str, subject: str, body: str) -> bool:
 def notify_esthetician(subject: str, body: str, reply_to: str = "") -> bool:
     """Prévient immédiatement l'esthéticienne (NOTIFY_EMAIL)."""
     return send_email(NOTIFY_EMAIL, subject, body, reply_to=reply_to)
+
+
+def send_push_admin(title: str, body: str, url: str = "/admin") -> int:
+    """Notification push à tous les appareils admin abonnés. Ne lève jamais ;
+    sans clés VAPID ou sans abonnement, renvoie 0."""
+    if not (VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY):
+        return 0
+    try:
+        from pywebpush import webpush, WebPushException
+    except ImportError:
+        print("[Push] pywebpush absent")
+        return 0
+    conn = get_db_connection(); cur = conn.cursor()
+    ph = "%s" if use_postgres() else "?"
+    try:
+        cur.execute("SELECT endpoint, p256dh, auth FROM push_subscriptions")
+        rows = cur.fetchall()
+    except Exception:
+        conn.rollback(); cur.close(); conn.close(); return 0
+    sent = 0
+    for row in rows:
+        endpoint, p256dh, auth = (row["endpoint"], row["p256dh"], row["auth"]) if use_postgres() else row
+        try:
+            webpush(
+                subscription_info={"endpoint": endpoint,
+                                   "keys": {"p256dh": p256dh, "auth": auth}},
+                data=json.dumps({"title": title, "body": body, "url": url}),
+                vapid_private_key=VAPID_PRIVATE_KEY,
+                vapid_claims={"sub": VAPID_SUBJECT},
+                timeout=20,
+            )
+            sent += 1
+        except WebPushException as e:
+            code = getattr(getattr(e, "response", None), "status_code", None)
+            print(f"[Push] Échec ({code}) : {e}")
+            if code in (404, 410):  # abonnement expiré : on le retire
+                cur.execute(f"DELETE FROM push_subscriptions WHERE endpoint = {ph}", (endpoint,))
+        except Exception as e:
+            print(f"[Push] Échec : {e}")
+    conn.commit(); cur.close(); conn.close()
+    return sent
 
 
 def send_confirmation_email(service: dict, appt_date: str, start_time: str,
@@ -814,6 +877,10 @@ def book():
         f"- Note : {notes or 'aucune'}\n",
         reply_to=client_email,
     )
+    send_push_admin(
+        f"Nouveau rendez-vous : {service['name']}",
+        f"{client_name} le {format_date_fr(appt_date)} à {start_time_str} ({client_phone})",
+    )
 
     report_to_brainbot(
         "appointment_created",
@@ -1011,6 +1078,47 @@ def admin_add_appointment():
     return redirect(url_for("admin_dashboard"))
 
 
+
+@app.route("/sw.js")
+def service_worker():
+    resp = app.send_static_file("sw.js")
+    resp.headers["Service-Worker-Allowed"] = "/"
+    resp.headers["Cache-Control"] = "no-cache"
+    return resp
+
+
+@app.route("/admin/push/public-key")
+@admin_required
+def admin_push_public_key():
+    return jsonify({"public_key": VAPID_PUBLIC_KEY})
+
+
+@app.route("/admin/push/subscribe", methods=["POST"])
+@admin_required
+def admin_push_subscribe():
+    data = request.get_json(silent=True) or {}
+    endpoint = (data.get("endpoint") or "").strip()
+    keys = data.get("keys") or {}
+    p256dh, auth = (keys.get("p256dh") or "").strip(), (keys.get("auth") or "").strip()
+    if not endpoint.startswith("https://") or not p256dh or not auth:
+        return jsonify({"ok": False}), 400
+    init_db()
+    conn = get_db_connection(); cur = conn.cursor()
+    ph = "%s" if use_postgres() else "?"
+    cur.execute(f"DELETE FROM push_subscriptions WHERE endpoint = {ph}", (endpoint,))
+    cur.execute(
+        f"INSERT INTO push_subscriptions (endpoint, p256dh, auth, created_at) VALUES ({ph},{ph},{ph},{ph})",
+        (endpoint, p256dh, auth, _paris_now().isoformat(timespec="seconds")))
+    conn.commit(); cur.close(); conn.close()
+    return jsonify({"ok": True})
+
+
+@app.route("/admin/push/test", methods=["POST"])
+@admin_required
+def admin_push_test():
+    return jsonify({"sent": send_push_admin("Test Nailsbypam",
+                                            "Les notifications fonctionnent sur cet appareil.")})
+
 @app.route("/admin/cancel/<int:appt_id>", methods=["POST"])
 @admin_required
 def admin_cancel_appointment(appt_id):
@@ -1040,6 +1148,8 @@ def admin_cancel_appointment(appt_id):
             f"Rendez-vous annulé : {svc_name} le {format_date_fr(a_date)} à {a_start}",
             f"Annulation depuis l'espace admin :\n- Cliente : {c_name} ({c_phone})\n"
             f"- {detail}\n", reply_to=c_email or "")
+        send_push_admin(f"Rendez-vous annulé : {svc_name}",
+                        f"{c_name} le {format_date_fr(a_date)} à {a_start}")
 
     report_to_brainbot(
         "appointment_cancelled",

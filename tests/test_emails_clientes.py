@@ -117,3 +117,22 @@ def test_notification_estheticienne(monkeypatch):
                                      reply_to="camille@exemple.fr") is True
     assert FakeSMTP.sent[0]["To"] == "contact@nailsbypam.fr"
     assert FakeSMTP.sent[0]["Reply-To"] == "camille@exemple.fr"
+
+
+def test_push_sans_vapid_ne_leve_pas(monkeypatch):
+    monkeypatch.setattr(appmod, "VAPID_PUBLIC_KEY", "")
+    monkeypatch.setattr(appmod, "VAPID_PRIVATE_KEY", "")
+    assert appmod.send_push_admin("t", "b") == 0
+
+
+def test_push_endpoints_admin_only(client):
+    assert client.get("/admin/push/public-key").status_code in (302, 401)
+    assert client.post("/admin/push/subscribe", json={}).status_code in (302, 401)
+    assert client.post("/admin/push/test").status_code in (302, 401)
+
+
+def test_sw_root_scope(client):
+    r = client.get("/sw.js")
+    assert r.status_code == 200
+    assert r.headers.get("Service-Worker-Allowed") == "/"
+    assert b"showNotification" in r.data
