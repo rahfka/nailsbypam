@@ -47,7 +47,13 @@ SMTP_HOST = os.environ.get("SMTP_HOST", "").strip()
 SMTP_PORT = int(os.environ.get("SMTP_PORT", "587") or "587")
 SMTP_USER = os.environ.get("SMTP_USER", "").strip()
 SMTP_PASSWORD = os.environ.get("SMTP_PASSWORD", "")
-MAIL_FROM = os.environ.get("MAIL_FROM", "").strip() or SMTP_USER
+MAIL_FROM = os.environ.get("MAIL_FROM", "").strip() or SMTP_USER or "contact@nailsbypam.fr"
+# Render gratuit bloque les ports SMTP 465/587 : l'API HTTPS Resend est
+# prioritaire si RESEND_API_KEY est présent, SMTP reste en repli.
+RESEND_API_KEY = os.environ.get("RESEND_API_KEY", "").strip()
+# Adresse qui reçoit immédiatement chaque nouvelle réservation / annulation
+# (l'esthéticienne). Sans elle, personne n'est prévenu hors pastille admin.
+NOTIFY_EMAIL = os.environ.get("NOTIFY_EMAIL", "").strip() or "contact@nailsbypam.fr"
 
 # Orchestration BrainBot
 BRAINBOT_URL = os.environ.get("BRAINBOT_URL", "").strip().rstrip("/")
@@ -315,21 +321,48 @@ def smtp_configured() -> bool:
     return bool(SMTP_HOST and SMTP_USER and SMTP_PASSWORD and MAIL_FROM)
 
 
-def send_client_email(to_addr: str, subject: str, body: str) -> bool:
-    """Envoie un email à une cliente. Ne lève jamais : sans SMTP configuré
-    ou en cas d'échec, renvoie False et l'app continue normalement."""
+def email_configured() -> bool:
+    return bool(RESEND_API_KEY and MAIL_FROM) or smtp_configured()
+
+
+def send_email(to_addr: str, subject: str, body: str, reply_to: str = "") -> bool:
+    """Envoie un email (Resend HTTPS prioritaire, SMTP en repli).
+    Ne lève jamais : sans configuration ou en cas d'échec, renvoie False."""
     to_addr = (to_addr or "").strip()
-    if not to_addr or "@" not in to_addr or not smtp_configured():
+    if not to_addr or "@" not in to_addr or not email_configured():
         return False
+    if RESEND_API_KEY:
+        try:
+            payload = {
+                "from": f"Nailsbypam <{MAIL_FROM}>",
+                "to": [to_addr],
+                "subject": subject,
+                "text": body,
+            }
+            if reply_to and "@" in reply_to:
+                payload["reply_to"] = reply_to
+            r = requests.post(
+                "https://api.resend.com/emails",
+                json=payload,
+                headers={"Authorization": f"Bearer {RESEND_API_KEY}"},
+                timeout=20,
+            )
+            if r.status_code in (200, 201):
+                return True
+            print(f"[Email] Resend a refusé l'envoi à {to_addr} : {r.status_code}")
+            return False
+        except Exception as e:
+            print(f"[Email] Échec Resend à {to_addr} : {e}")
+            return False
     try:
         msg = EmailMessage()
         msg["From"] = f"Nailsbypam <{MAIL_FROM}>"
         msg["To"] = to_addr
         msg["Subject"] = subject
+        if reply_to and "@" in reply_to:
+            msg["Reply-To"] = reply_to
         msg.set_content(body)
         if SMTP_PORT == 465:
-            # Port 465 : SSL direct (certains hébergeurs n'acceptent pas
-            # STARTTLS sur 587 depuis l'extérieur).
             with smtplib.SMTP_SSL(SMTP_HOST, SMTP_PORT, timeout=20) as server:
                 server.login(SMTP_USER, SMTP_PASSWORD)
                 server.send_message(msg)
@@ -342,6 +375,15 @@ def send_client_email(to_addr: str, subject: str, body: str) -> bool:
     except Exception as e:
         print(f"[Email] Échec d'envoi à {to_addr} : {e}")
         return False
+
+
+def send_client_email(to_addr: str, subject: str, body: str) -> bool:
+    return send_email(to_addr, subject, body, reply_to=NOTIFY_EMAIL)
+
+
+def notify_esthetician(subject: str, body: str, reply_to: str = "") -> bool:
+    """Prévient immédiatement l'esthéticienne (NOTIFY_EMAIL)."""
+    return send_email(NOTIFY_EMAIL, subject, body, reply_to=reply_to)
 
 
 def send_confirmation_email(service: dict, appt_date: str, start_time: str,
@@ -367,8 +409,8 @@ def send_confirmation_email(service: dict, appt_date: str, start_time: str,
 def send_due_reminders() -> dict:
     """Envoie le rappel J-1 aux clientes dont le RDV est demain (heure de
     Paris), une seule fois par rendez-vous (reminder_sent_at)."""
-    if not smtp_configured():
-        return {"sent": 0, "skipped": 0, "reason": "smtp_non_configure"}
+    if not email_configured():
+        return {"sent": 0, "skipped": 0, "reason": "email_non_configure"}
     demain = (_paris_now().date() + timedelta(days=1)).isoformat()
     conn = get_db_connection()
     cur = conn.cursor()
@@ -761,6 +803,17 @@ def book():
 
     send_confirmation_email(service, appt_date, start_time_str, end_time_str,
                             client_name, client_email)
+    notify_esthetician(
+        f"Nouveau rendez-vous : {service['name']} le {format_date_fr(appt_date)} à {start_time_str}",
+        f"Nouvelle réservation en ligne :\n"
+        f"- Cliente : {client_name}\n"
+        f"- Téléphone : {client_phone}\n"
+        f"- Email : {client_email or 'non renseigné'}\n"
+        f"- Prestation : {service['name']} ({service['price']} €)\n"
+        f"- Date : {format_date_fr(appt_date)} de {start_time_str} à {end_time_str}\n"
+        f"- Note : {notes or 'aucune'}\n",
+        reply_to=client_email,
+    )
 
     report_to_brainbot(
         "appointment_created",
@@ -964,10 +1017,29 @@ def admin_cancel_appointment(appt_id):
     conn = get_db_connection()
     cur = conn.cursor()
     ph = "%s" if use_postgres() else "?"
+    cur.execute(
+        f"SELECT client_name, client_phone, client_email, service_name, price, appt_date, start_time, end_time "
+        f"FROM appointments WHERE id = {ph}", (appt_id,))
+    row = cur.fetchone()
     cur.execute(f"UPDATE appointments SET status = 'cancelled' WHERE id = {ph}", (appt_id,))
     conn.commit()
     cur.close()
     conn.close()
+    if row:
+        vals = list(row.values()) if use_postgres() else list(row)
+        c_name, c_phone, c_email, svc_name, price, a_date, a_start, a_end = vals
+        detail = (f"{svc_name} ({price} €) le {format_date_fr(a_date)} "
+                  f"de {a_start} à {a_end}")
+        if c_email:
+            send_client_email(
+                c_email, f"Annulation de votre rendez-vous du {format_date_fr(a_date)}",
+                f"Bonjour {(c_name or '').split(' ')[0]},\n\n"
+                f"Votre rendez-vous ({detail}) a été annulé. "
+                f"Pour reprendre rendez-vous, répondez à cet email.\n\nNailsbypam")
+        notify_esthetician(
+            f"Rendez-vous annulé : {svc_name} le {format_date_fr(a_date)} à {a_start}",
+            f"Annulation depuis l'espace admin :\n- Cliente : {c_name} ({c_phone})\n"
+            f"- {detail}\n", reply_to=c_email or "")
 
     report_to_brainbot(
         "appointment_cancelled",

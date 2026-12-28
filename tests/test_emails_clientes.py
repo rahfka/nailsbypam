@@ -94,3 +94,26 @@ def test_rappel_j1_idempotent(monkeypatch):
 def test_endpoint_rappels_protege(client):
     r = client.post("/api/reminders/run")
     assert r.status_code == 401
+
+
+def test_resend_prioritaire_sur_smtp(monkeypatch):
+    _configure(monkeypatch)
+    monkeypatch.setattr(appmod, "RESEND_API_KEY", "re_test")
+    calls = []
+    class R:
+        status_code = 200
+    monkeypatch.setattr(appmod.requests, "post",
+                        lambda url, json, headers, timeout: calls.append((url, json)) or R())
+    assert appmod.send_email("camille@exemple.fr", "s", "b") is True
+    assert calls[0][0] == "https://api.resend.com/emails"
+    assert FakeSMTP.sent == []  # SMTP non utilisé (bloqué sur Render gratuit)
+
+
+def test_notification_estheticienne(monkeypatch):
+    _configure(monkeypatch)
+    monkeypatch.setattr(appmod, "RESEND_API_KEY", "")
+    monkeypatch.setattr(appmod, "NOTIFY_EMAIL", "contact@nailsbypam.fr")
+    assert appmod.notify_esthetician("Nouveau RDV", "détail",
+                                     reply_to="camille@exemple.fr") is True
+    assert FakeSMTP.sent[0]["To"] == "contact@nailsbypam.fr"
+    assert FakeSMTP.sent[0]["Reply-To"] == "camille@exemple.fr"
